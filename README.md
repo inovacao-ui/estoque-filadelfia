@@ -8,21 +8,38 @@ Funciona no navegador, no celular ou no computador, com login por pessoa e dados
 - No celular, abra o site e use "Adicionar à tela inicial" para virar um ícone.
 - Dois tipos de acesso: **editor** (lança entradas e saídas, aprova requisições, faz inventário) e **leitor** (só consulta).
 
-## Dar acesso a uma pessoa
-1. Supabase → **Authentication → Users → Add user → Create new user**. Informe e-mail e senha e marque **Auto Confirm User**.
-2. Supabase → **SQL Editor**, rode (troque o e-mail e o papel):
+## Dar acesso a uma pessoa (primeiro acesso por código)
+O setor guarda **dois códigos de acesso**: um de **editor** e um de **leitor**. Eles ficam no banco só como hash; não estão neste repositório.
 
+1. A pessoa abre o site, clica em **Primeiro acesso? Criar meu login**, informa e-mail, senha (mínimo 8 caracteres) e o código.
+2. O código define o papel. Errar o código 5 vezes bloqueia aquela pessoa.
+3. Quem já criou o login mas ainda não tem acesso vê uma tela para digitar o código depois.
+
+**Configuração única no Supabase** (Authentication → Sign In / Providers):
+- Deixe **Allow new users to sign up** ligado.
+- Em **Email**, desligue **Confirm email** (assim a pessoa entra na hora, sem depender de e-mail de confirmação).
+
+**Trocar um código** (rode no SQL Editor; o código novo vale na hora):
+```sql
+update public.convites
+set codigo_hash = encode(extensions.digest(upper(trim('NOVO-CODIGO-AQUI')), 'sha256'), 'hex')
+where papel = 'editor';   -- ou 'leitor'
+```
+Desligar um código: `update public.convites set ativo = false where papel = 'leitor';`
+
+**Mudar o papel ou tirar o acesso de alguém:**
+```sql
+update public.usuarios_estoque set papel = 'leitor' where email = 'pessoa@filadelfiacontabil.com.br';
+delete from public.usuarios_estoque where email = 'pessoa@filadelfiacontabil.com.br';
+```
+Quem for removido continua com login, mas sem acesso aos dados; para impedir de vez, apague o usuário em Authentication → Users.
+
+**Liberar manualmente** (sem código): crie o usuário em Authentication → Users e rode
 ```sql
 insert into public.usuarios_estoque (user_id, email, papel)
-select id, email, 'editor'   -- ou 'leitor'
-from auth.users where email = 'pessoa@filadelfiacontabil.com.br'
+select id, email, 'editor' from auth.users where email = 'pessoa@filadelfiacontabil.com.br'
 on conflict (user_id) do update set papel = excluded.papel;
 ```
-
-3. Para tirar o acesso: `delete from public.usuarios_estoque where email = 'pessoa@filadelfiacontabil.com.br';`
-
-Desligue o cadastro livre em **Authentication → Sign In / Providers → Allow new users to sign up**.
-Mesmo com ele ligado, quem não estiver em `usuarios_estoque` não vê nenhum dado.
 
 ## Carregar dados de um arquivo
 Entre como editor e use **Importar** (rodapé da página) com um arquivo `estoque-dados.json`.

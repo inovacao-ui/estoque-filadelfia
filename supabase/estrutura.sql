@@ -52,3 +52,45 @@ create trigger documentos_atualizado before update on public.documentos
   for each row execute function public.tg_documentos_atualizado();
 
 alter publication supabase_realtime add table public.documentos;
+
+-- ===== Primeiro acesso por código (aplicado depois) =====
+-- Os códigos NÃO ficam aqui: só o hash, gravado direto no banco.
+create table public.convites (
+  papel text primary key check (papel in ('editor','leitor')),
+  codigo_hash text not null,
+  ativo boolean not null default true
+);
+alter table public.convites enable row level security;
+revoke all on public.convites from anon, authenticated;
+
+create table public.convite_tentativas (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  erros int not null default 0
+);
+alter table public.convite_tentativas enable row level security;
+revoke all on public.convite_tentativas from anon, authenticated;
+
+create or replace function public.resgatar_convite(p_codigo text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); v_papel text; v_erros int; v_email text;
+begin
+  if v_uid is null then return 'nao_autenticado'; end if;
+  select u.papel into v_papel from public.usuarios_estoque u where u.user_id = v_uid;
+  if v_papel is not null then return v_papel; end if;
+  insert into public.convite_tentativas(user_id) values (v_uid) on conflict do nothing;
+  select t.erros into v_erros from public.convite_tentativas t where t.user_id = v_uid for update;
+  if v_erros >= 5 then return 'bloqueado'; end if;
+  select c.papel into v_papel from public.convites c
+   where c.ativo and c.codigo_hash = encode(extensions.digest(upper(trim(coalesce(p_codigo,''))), 'sha256'), 'hex')
+   order by (c.papel = 'editor') desc limit 1;
+  if v_papel is null then
+    update public.convite_tentativas set erros = erros + 1 where user_id = v_uid;
+    return 'invalido';
+  end if;
+  select email into v_email from auth.users where id = v_uid;
+  insert into public.usuarios_estoque(user_id, email, papel) values (v_uid, v_email, v_papel);
+  delete from public.convite_tentativas where user_id = v_uid;
+  return v_papel;
+end; $$;
+revoke execute on function public.resgatar_convite(text) from public, anon;
+grant execute on function public.resgatar_convite(text) to authenticated;
