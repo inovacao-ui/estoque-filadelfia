@@ -94,3 +94,9 @@ begin
 end; $$;
 revoke execute on function public.resgatar_convite(text) from public, anon;
 grant execute on function public.resgatar_convite(text) to authenticated;
+
+-- ===== Primeiro editor automático (aplicado depois) =====
+-- Na função resgatar_convite, logo após ler o papel atual da pessoa:
+--   perform pg_advisory_xact_lock(727001);
+--   se ainda não existe nenhum editor em usuarios_estoque, quem chamou vira editor e a função retorna 'editor'.
+-- (A função completa e atualizada está no banco; veja o histórico de migrações do projeto.)

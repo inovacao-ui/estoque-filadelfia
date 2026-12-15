@@ -130,12 +130,12 @@ function msgCodigo(res){
 }
 function telaCadastro(){
   var card=telaBase();
-  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Primeiro acesso: crie o seu login e informe o código de acesso que o setor passou para você."));
+  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Crie o seu login. Se o sistema ainda não tem nenhum responsável, você será o primeiro editor e não precisa de código. Caso contrário, informe o código de acesso que o setor passou para você."));
   var f=h("form","display:flex;flex-direction:column;gap:12px"), em=h("input",INP), s1=h("input",INP), s2=h("input",INP), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
   em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.setAttribute("aria-label","E-mail");
   s1.type="password"; s1.placeholder="Crie uma senha (mínimo 8 caracteres)"; s1.autocomplete="new-password"; s1.required=true; s1.minLength=8; s1.setAttribute("aria-label","Senha");
   s2.type="password"; s2.placeholder="Repita a senha"; s2.autocomplete="new-password"; s2.required=true; s2.setAttribute("aria-label","Repita a senha");
-  cd.type="text"; cd.placeholder="Código de acesso"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.required=true; cd.setAttribute("aria-label","Código de acesso");
+  cd.type="text"; cd.placeholder="Código de acesso (vazio no primeiro acesso)"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.setAttribute("aria-label","Código de acesso");
   var bt=h("button",BTN1,"Criar meu login"); bt.type="submit";
   [em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
   var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Já tenho login: voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
