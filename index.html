@@ -802,9 +802,9 @@ function telaLogin(msgInicial){
 }
 function telaSemAcesso(email,msgInicial){
   var card=telaBase();
-  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","O usuário "+email+" ainda não tem acesso ao estoque. Digite o código de acesso do setor para liberar."));
+  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","O usuário "+email+" ainda não tem acesso ao estoque. Digite o código de acesso do setor e clique em Liberar. Se você é a primeira pessoa a usar o sistema, deixe o código em branco."));
   var f=h("form","display:flex;flex-direction:column;gap:12px"), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em",msgInicial||"");
-  cd.type="text"; cd.placeholder="Código de acesso"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.required=true; cd.setAttribute("aria-label","Código de acesso");
+  cd.type="text"; cd.placeholder="Código de acesso (vazio se for o primeiro acesso)"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.setAttribute("aria-label","Código de acesso");
   var bt=h("button",BTN1,"Liberar meu acesso"); bt.type="submit";
   f.appendChild(cd); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
   f.onsubmit=async function(ev){
