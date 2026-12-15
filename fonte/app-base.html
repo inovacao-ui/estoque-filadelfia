@@ -1,0 +1,2374 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque do escritório</title>
+<meta name="claude:search" content="Aplicativo de controle de estoque para escritório. Registra entradas e saídas de material de escritório, copa e café e limpeza, mostra o saldo de cada item contra o estoque mínimo e máximo, sugere o que comprar e gera relatórios de consumo e gastos. Visual de painel claro com réguas de nível por item. Também chamado de almoxarifado, controle de suprimentos ou inventário.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Plano: painel claro tipo etiqueta de prateleira. Régua de nível (saldo x mínimo x máximo) é o elemento marcante.
+   Cores de status (vermelho, âmbar, verde, azul) são separadas do acento (azul-petróleo). */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#14232e; --muted:#5d6e7b; --line:#dde3e8;
+  --accent:#0d6b73; --accent-ink:#ffffff; --accent-soft:#dff0f1;
+  --bad:#c0392b; --bad-soft:#fbe6e3; --warn:#b26a00; --warn-soft:#fdf0d5; --good:#2a7d4f; --good-soft:#e1f2e8; --over:#3b63b8; --over-soft:#e4ebf9;
+  --cat-esc:#3b63b8; --cat-copa:#9a5b2a; --cat-limp:#0d8a7a; --cat-info:#7a4fb0; --cat-out:#6b7280;
+  --font-display:"Bricolage Grotesque","Public Sans",system-ui,sans-serif;
+  --font-body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --radius:10px; --shadow:0 1px 2px rgba(20,35,46,.06),0 4px 14px rgba(20,35,46,.05);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1a21; --surface:#17252e; --ink:#e8eef2; --muted:#94a6b3; --line:#2a3b46;
+    --accent:#4cc3cc; --accent-ink:#06262a; --accent-soft:#17383d;
+    --bad:#ff7b6b; --bad-soft:#3a1f1c; --warn:#f0b04a; --warn-soft:#3a2d14; --good:#5cc88a; --good-soft:#17321f; --over:#8ab0ff; --over-soft:#1b2a4a;
+    --cat-esc:#8ab0ff; --cat-copa:#e0a070; --cat-limp:#4cc3b0; --cat-info:#c0a0f0; --cat-out:#a0a8b4;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1a21; --surface:#17252e; --ink:#e8eef2; --muted:#94a6b3; --line:#2a3b46;
+  --accent:#4cc3cc; --accent-ink:#06262a; --accent-soft:#17383d;
+  --bad:#ff7b6b; --bad-soft:#3a1f1c; --warn:#f0b04a; --warn-soft:#3a2d14; --good:#5cc88a; --good-soft:#17321f; --over:#8ab0ff; --over-soft:#1b2a4a;
+  --cat-esc:#8ab0ff; --cat-copa:#e0a070; --cat-limp:#4cc3b0; --cat-info:#c0a0f0; --cat-out:#a0a8b4;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+
+/* topo */
+.top{background:var(--surface);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
+.brand h1{font-size:1.45rem;font-weight:800}
+.brand p{margin:0;color:var(--muted);font-size:.88rem}
+.quick{display:flex;gap:10px;flex-wrap:wrap}
+.quick .btn{flex:1 1 150px;justify-content:center;white-space:nowrap}
+.person td:nth-child(2),.person th:nth-child(2){min-width:230px}
+@media (max-width:640px){.quick{flex:1 1 100%}}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.out{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:.9rem}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+nav.tabs{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{border:0;background:none;padding:13px 16px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;min-height:48px}
+nav.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+nav.tabs button:hover{color:var(--ink)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--bad);color:#fff;font-size:.75rem;text-align:center;line-height:20px}
+
+main{padding:20px 0 60px}
+.view[hidden]{display:none}
+.banner{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:.93rem}
+.banner[hidden]{display:none}
+.banner.err{background:var(--bad-soft);border-color:var(--bad)}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);text-align:left;cursor:pointer;display:block;width:100%}
+.tile .k{color:var(--muted);font-size:.82rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-family:var(--font-display);font-size:2.2rem;font-weight:800;line-height:1.1;margin-top:4px}
+.tile .s{color:var(--muted);font-size:.85rem}
+.tile.bad{border-left:5px solid var(--bad)} .tile.bad .v{color:var(--bad)}
+.tile.warn{border-left:5px solid var(--warn)} .tile.warn .v{color:var(--warn)}
+.tile.good{border-left:5px solid var(--good)} .tile.good .v{color:var(--good)}
+.tile.over{border-left:5px solid var(--over)} .tile.over .v{color:var(--over)}
+
+.grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;min-width:0}
+.card h2{font-size:1.1rem;margin-bottom:4px}
+.card .sub{color:var(--muted);font-size:.88rem;margin:0 0 12px}
+.empty{color:var(--muted);padding:18px 4px;text-align:center}
+.empty strong{color:var(--ink)}
+
+/* lista de reposição */
+.rep{display:flex;flex-direction:column;gap:2px}
+.rep-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 4px;border-top:1px solid var(--line);align-items:center}
+.rep-row:first-child{border-top:0}
+.rep-row .n{font-weight:600}
+.rep-row .m{color:var(--muted);font-size:.85rem}
+.rep-row .buy{text-align:right;font-weight:700}
+.rep-row .buy small{display:block;color:var(--muted);font-weight:500}
+
+/* régua */
+.gauge{position:relative;height:12px;border-radius:99px;background:var(--line);overflow:visible;min-width:90px}
+.gauge .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;max-width:100%}
+.gauge .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.55;border-radius:1px}
+.gauge .tick.max{opacity:.25}
+.st-zero .fill{background:var(--bad)} .st-low .fill{background:var(--warn)} .st-ok .fill{background:var(--good)} .st-over .fill{background:var(--over)}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;white-space:nowrap}
+.pill.st-zero{background:var(--bad-soft);color:var(--bad)} .pill.st-low{background:var(--warn-soft);color:var(--warn)} .pill.st-ok{background:var(--good-soft);color:var(--good)} .pill.st-over{background:var(--over-soft);color:var(--over)}
+.pill.st-zero .fill,.pill .fill{position:static}
+.cat{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)}
+.cat i{width:10px;height:10px;border-radius:3px;background:var(--c,var(--cat-out));display:inline-block}
+
+/* filtros */
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:end}
+.filters .grow{flex:1 1 220px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.82rem;font-weight:600;color:var(--muted)}
+input[type=text],input[type=search],input[type=number],input[type=date],select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:42px;color:var(--ink);width:100%;font-weight:400}
+textarea{min-height:64px;resize:vertical}
+select{appearance:auto}
+
+/* tabela de estoque */
+.table-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;min-width:820px}
+#tbEstoque th:first-child,#tbEstoque td:first-child{min-width:250px}
+#tbEstoque td.r,#tbEstoque th{white-space:nowrap}
+th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.prod-name{font-weight:600}
+.prod-sub{color:var(--muted);font-size:.82rem}
+.row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.saldo{font-family:var(--font-display);font-weight:800;font-size:1.25rem}
+.saldo small{font-family:var(--font-body);font-weight:500;font-size:.78rem;color:var(--muted);margin-left:3px}
+tr.cancelado td{color:var(--muted);text-decoration:line-through}
+tr.cancelado td.keep{text-decoration:none}
+.tipo{font-weight:700}
+.tipo.e{color:var(--good)} .tipo.s{color:var(--bad)} .tipo.a{color:var(--over)}
+
+@media (max-width:700px){
+  table.stack{min-width:0}
+  table.stack thead{display:none}
+  table.stack tr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px;border-bottom:1px solid var(--line)}
+  table.stack td{border:0;padding:0}
+  table.stack td.full{grid-column:1/-1}
+  table.stack td[data-l]::before{content:attr(data-l)": ";color:var(--muted);font-size:.8rem}
+  .table-wrap{overflow-x:visible}
+}
+
+/* diálogos */
+dialog{border:0;border-radius:14px;padding:0;width:min(520px,calc(100vw - 24px));background:var(--surface);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,28,.55)}
+dialog form{display:flex;flex-direction:column;gap:14px;padding:20px}
+dialog h2{font-size:1.3rem}
+dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.row2{grid-template-columns:1fr}}
+.dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.err-msg{color:var(--bad);font-size:.9rem;min-height:1.2em;margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--surface);padding:11px;font-weight:700;cursor:pointer;min-height:44px}
+.seg button[aria-pressed="true"].e{background:var(--good);color:#fff}
+.seg button[aria-pressed="true"].s{background:var(--bad);color:#fff}
+.seg button[aria-pressed="true"].a{background:var(--over);color:#fff}
+.stockline{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:.92rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* relatórios */
+.rep-bars{display:flex;flex-direction:column;gap:9px}
+.bar-row{display:grid;grid-template-columns:minmax(110px,200px) 1fr auto;gap:10px;align-items:center;font-size:.92rem}
+.bar-row .track{height:14px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar-row .track span{display:block;height:100%;background:var(--bar,var(--accent));border-radius:4px}
+.bar-row .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-row .val{font-weight:700;text-align:right}
+@media (max-width:520px){.bar-row{grid-template-columns:1fr auto}.bar-row .track{grid-column:1/-1;order:3}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.spacer{flex:1}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:99px;font-weight:600;box-shadow:var(--shadow);z-index:50;max-width:calc(100vw - 32px)}
+.toast[hidden]{display:none}
+.loading{padding:40px 0;text-align:center;color:var(--muted)}
+.help{font-size:.9rem;color:var(--muted)}
+.help ol{padding-left:20px;margin:6px 0}
+.badge.info{background:var(--accent);color:var(--accent-ink)}
+.chk{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--accent)}
+#dlgNota{width:min(800px,calc(100vw - 24px))}
+.itens{display:flex;flex-direction:column;gap:10px}
+.item-row{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:end;background:var(--bg);border-radius:10px;padding:10px}
+.item-row .f{min-width:0}
+.item-row .rm{min-height:42px}
+.item-row.req-row{grid-template-columns:minmax(0,3fr) minmax(0,1fr) auto}
+@media (max-width:640px){.item-row,.item-row.req-row{grid-template-columns:1fr 1fr}.item-row .f.prod{grid-column:1/-1}.item-row .rm{grid-column:1/-1}}
+.val-note{font-size:.82rem;color:var(--muted)}
+.card.wide{grid-column:1/-1}
+.pill.neutral{background:var(--line);color:var(--muted)}
+.var-up{color:var(--bad);font-weight:700} .var-down{color:var(--good);font-weight:700}
+#dlgInv{width:min(780px,calc(100vw - 24px))}
+.inv-list{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px 6px}
+.inv-group{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:14px 0 2px}
+.inv-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 110px 56px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.inv-row .dif{font-weight:700;font-size:.85rem}
+.inv-row .dif.ok{color:var(--good)} .inv-row .dif.mais{color:var(--over)} .inv-row .dif.menos{color:var(--bad)}
+@media (max-width:640px){.inv-row{grid-template-columns:1fr 1fr}.inv-row>div:first-child{grid-column:1/-1}}
+.req{margin-bottom:12px}
+.req-head{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;align-items:center}
+.req-head h2{font-size:1.05rem}
+.req-itens{margin:8px 0}
+.req-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sec-gap{margin-top:16px}
+.extra{display:flex;flex-direction:column;gap:14px;border-top:1px dashed var(--line);padding-top:14px}
+.extra .hint{margin:0}
+.person{margin-bottom:16px}
+.person-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.person-head h2{font-size:1.15rem}
+.person-total{font-family:var(--font-display);font-weight:800;font-size:1.3rem}
+.person-total small{font-family:var(--font-body);font-weight:500;font-size:.8rem;color:var(--muted);margin-left:6px}
+.pill.paid{background:var(--good-soft);color:var(--good)}
+.emp{font-size:.82rem;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.gauge .fill{transition:width .4s ease}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Estoque do escritório</h1>
+      <p>Material de escritório · Copa e café · Limpeza · Informática</p>
+    </div>
+    <div class="quick">
+      <button class="btn primary" id="btnEntrada" type="button">+ Registrar entrada</button>
+      <button class="btn out" id="btnSaida" type="button">− Registrar saída</button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Seções">
+  <div class="wrap" role="tablist">
+    <button role="tab" id="tab-painel" aria-selected="true" data-view="painel">Painel</button>
+    <button role="tab" id="tab-estoque" aria-selected="false" data-view="estoque">Estoque <span class="badge" id="badgeRepor" hidden>0</span></button>
+    <button role="tab" id="tab-historico" aria-selected="false" data-view="historico">Movimentações</button>
+    <button role="tab" id="tab-requisicoes" aria-selected="false" data-view="requisicoes">Requisições <span class="badge info" id="badgeReq" hidden>0</span></button>
+    <button role="tab" id="tab-reembolsos" aria-selected="false" data-view="reembolsos">Reembolsos <span class="badge info" id="badgeReemb" hidden>0</span></button>
+    <button role="tab" id="tab-balanco" aria-selected="false" data-view="balanco">Balanço do mês</button>
+    <button role="tab" id="tab-relatorios" aria-selected="false" data-view="relatorios">Relatórios</button>
+    <button role="tab" id="tab-ajuda" aria-selected="false" data-view="ajuda">Como usar</button>
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="banner err" id="bnErro" hidden></div>
+  <div class="banner" id="bnExemplo" hidden>
+    <span><strong>Dados de exemplo.</strong> Os produtos e movimentos abaixo são só para você conhecer o sistema. Quando quiser começar de verdade, apague os exemplos.</span>
+    <button class="btn small danger" id="btnLimparExemplo" type="button">Apagar exemplos</button>
+  </div>
+
+  <div class="banner" id="bnInv" hidden>
+    <span id="bnInvTxt"></span>
+    <button class="btn small primary" id="btnLembInv" type="button">Fazer inventário agora</button>
+  </div>
+
+  <div class="loading" id="loading">Carregando estoque…</div>
+
+  <!-- PAINEL -->
+  <section class="view" id="view-painel" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div class="grid2">
+      <div class="card">
+        <h2>O que precisa comprar</h2>
+        <p class="sub">Itens abaixo do mínimo. A quantidade sugerida é a compra padrão do produto (ou leva até o estoque máximo, se não houver).</p>
+        <div class="rep" id="listaRepor"></div>
+        <div class="toolbar" style="margin:12px 0 0"><button class="btn small" id="btnCopiarCompras" type="button">Copiar lista de compras</button></div>
+      </div>
+      <div class="card">
+        <h2>Últimas movimentações</h2>
+        <p class="sub">As 8 mais recentes.</p>
+        <div id="ultimas"></div>
+      </div>
+    </div>
+    <div class="grid2 sec-gap">
+      <div class="card" id="cardOrc">
+        <h2>Orçamento do mês</h2>
+        <p class="sub" id="orcSub"></p>
+        <div class="rep-bars" id="orcBars"></div>
+        <div class="toolbar" style="margin:12px 0 0"><button class="btn small" id="btnOrc" type="button">Definir orçamento</button></div>
+      </div>
+      <div class="card" id="cardInv">
+        <h2>Inventário (contagem)</h2>
+        <p class="sub" id="invSub"></p>
+        <div class="toolbar" style="margin:0"><button class="btn small primary" id="btnInv2" type="button">Fazer inventário</button></div>
+      </div>
+    </div>
+    <div class="card" id="cardValid" style="margin-top:16px" hidden>
+      <h2>Validade: vencidos e a vencer</h2>
+      <p class="sub">Lotes que já venceram ou vencem em até 30 dias, nos produtos que controlam validade.</p>
+      <div class="rep" id="listaValid"></div>
+    </div>
+    <div class="card" id="cardPrev" style="margin-top:16px" hidden>
+      <h2>Consumo acima do previsto</h2>
+      <p class="sub">Produtos que já passaram do consumo previsto para o mês, que acabaram antes da hora ou que vão passar no ritmo atual. Inclui o que saiu sem registro e foi descoberto na contagem.</p>
+      <div class="rep" id="listaPrev"></div>
+    </div>
+  </section>
+
+  <!-- ESTOQUE -->
+  <section class="view" id="view-estoque" hidden>
+    <div class="filters">
+      <label class="f grow">Buscar produto<input type="search" id="fBusca" placeholder="Ex.: papel, café, detergente"></label>
+      <label class="f">Categoria<select id="fCat"></select></label>
+      <label class="f">Situação<select id="fSit">
+        <option value="">Todas</option><option value="zero">Zerado</option><option value="low">Abaixo do mínimo</option><option value="ok">Normal</option><option value="over">Acima do máximo</option>
+      </select></label>
+      <button class="btn" id="btnInv" type="button">Fazer inventário</button>
+      <button class="btn" id="btnNovoProduto" type="button">+ Novo produto</button>
+    </div>
+    <div class="table-wrap">
+      <table class="stack" id="tbEstoque">
+        <thead><tr><th>Produto</th><th class="r">Saldo</th><th style="width:200px">Nível (mín. | máx.)</th><th>Situação</th><th class="r">Dura</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section class="view" id="view-historico" hidden>
+    <div class="filters">
+      <label class="f grow">Buscar produto ou pessoa<input type="search" id="hBusca" placeholder="Ex.: Ana, café"></label>
+      <label class="f">Tipo<select id="hTipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="saida">Saídas</option><option value="ajuste">Ajustes</option></select></label>
+      <label class="f">De<input type="date" id="hDe"></label>
+      <label class="f">Até<input type="date" id="hAte"></label>
+    </div>
+    <div class="table-wrap">
+      <table class="stack" id="tbHist">
+        <thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="r">Qtd.</th><th>Responsável</th><th>Observação</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- REQUISIÇÕES -->
+  <section class="view" id="view-requisicoes" hidden>
+    <div class="filters">
+      <label class="f">Mostrar<select id="qSt"><option value="pendente">Aguardando aprovação</option><option value="">Todas</option><option value="aprovada">Aprovadas</option><option value="recusada">Recusadas</option></select></label>
+      <span class="spacer"></span>
+      <button class="btn primary" id="btnReq" type="button">+ Nova requisição</button>
+    </div>
+    <div id="qLista"></div>
+    <p class="help">Quem precisa de material faz o pedido aqui. Quem aprova confere o estoque e, ao aprovar, as saídas são registradas em nome de quem pediu e o saldo baixa na hora. O consumo por setor aparece em Relatórios.</p>
+  </section>
+
+  <!-- BALANÇO -->
+  <section class="view" id="view-balanco" hidden>
+    <div class="filters">
+      <label class="f">Mês<select id="bMes"></select></label>
+      <span class="spacer"></span>
+      <button class="btn" id="btnCopiarBal" type="button">Copiar balanço</button>
+      <button class="btn" id="btnCsvBal" type="button">Baixar balanço (CSV)</button>
+    </div>
+    <div class="tiles" id="bTiles"></div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Previsto x real do mês</h2>
+      <p class="sub" id="prevSub"></p>
+      <div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbPrev"><thead><tr><th>Produto</th><th class="r">Previsto</th><th class="r">Saiu</th><th class="r">Sem registro</th><th class="r">Projeção do mês</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Consumo por produto: este mês contra os meses anteriores</h2>
+      <p class="sub" id="bSub"></p>
+      <div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbBal"><thead><tr><th>Produto</th><th class="r">Neste mês</th><th class="r">Média anterior</th><th class="r">Variação</th><th>Motivo</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card sec-gap">
+      <h2>Gastos com compras por categoria</h2>
+      <p class="sub">Soma dos valores das entradas e dos gastos sem estoque no mês, contra o mês anterior e o orçamento.</p>
+      <div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbGas"><thead><tr><th>Categoria</th><th class="r">Neste mês</th><th class="r">Mês anterior</th><th class="r">Variação</th><th>Orçamento</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <p class="help">Um produto é marcado como “acima do normal” quando o consumo do mês passa 25% da média dos até 3 meses anteriores e a diferença é de pelo menos 1 unidade. Nesses casos, informe o motivo: fica registrado no balanço.</p>
+  </section>
+
+  <!-- REEMBOLSOS -->
+  <section class="view" id="view-reembolsos" hidden>
+    <div class="filters">
+      <label class="f">Finalidade<select id="rbFin"></select></label>
+      <label class="f">Mostrar<select id="rbSt"><option value="pend">A reembolsar</option><option value="pago">Já reembolsados</option><option value="todos">Todos</option></select></label>
+      <span class="spacer"></span>
+      <button class="btn" id="btnGasto" type="button">+ Gasto sem estoque</button>
+    </div>
+    <div class="tiles" id="rbTiles"></div>
+    <div id="rbLista"></div>
+    <div class="toolbar">
+      <button class="btn" id="btnCopiarReemb" type="button">Copiar para colar na planilha</button>
+      <button class="btn" id="btnCsvReemb" type="button">Baixar reembolsos (CSV)</button>
+    </div>
+    <p class="help">Entram aqui as entradas em que alguém pagou do próprio bolso e os gastos sem estoque (Uber, gráfica, padaria). Quando a Filadélfia e a Fmaa dividem, cada uma fica com metade do valor.</p>
+  </section>
+
+  <!-- RELATÓRIOS -->
+  <section class="view" id="view-relatorios" hidden>
+    <div class="filters">
+      <label class="f">Período<select id="rPer">
+        <option value="mes">Este mês</option><option value="mesant">Mês passado</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="ano">Este ano</option><option value="custom">Escolher datas</option>
+      </select></label>
+      <label class="f" id="rDeW" hidden>De<input type="date" id="rDe"></label>
+      <label class="f" id="rAteW" hidden>Até<input type="date" id="rAte"></label>
+      <label class="f">Pessoa (registro)<select id="rPes"></select></label>
+      <label class="f">Tipo (registro)<select id="rTipo"><option value="">Entradas e saídas</option><option value="entrada">Só entradas</option><option value="saida">Só saídas</option></select></label>
+      <span class="spacer"></span>
+      <button class="btn" id="btnCsvMov" type="button">Baixar movimentações (CSV)</button>
+      <button class="btn" id="btnCsvEst" type="button">Baixar estoque atual (CSV)</button>
+    </div>
+    <div class="tiles" id="rTiles"></div>
+    <div class="cols">
+      <div class="card"><h2>Consumo por categoria</h2><p class="sub">Quantidade de itens que saíram.</p><div class="rep-bars" id="rCat"></div></div>
+      <div class="card"><h2>Gasto com compras por categoria</h2><p class="sub">Soma dos valores informados nas entradas.</p><div class="rep-bars" id="rGasto"></div></div>
+      <div class="card"><h2>Itens mais consumidos</h2><p class="sub">Top 10 por quantidade de saída.</p><div class="rep-bars" id="rTop"></div></div>
+      <div class="card"><h2>Quem mais retirou</h2><p class="sub">Saídas por responsável.</p><div class="rep-bars" id="rPessoa"></div></div>
+      <div class="card"><h2>Consumo por setor</h2><p class="sub">Saídas de requisições aprovadas, por setor.</p><div class="rep-bars" id="rSetor"></div></div>
+      <div class="card"><h2>Sem movimento há 60 dias</h2><p class="sub">Itens parados com saldo. Bom para rever o mínimo e evitar compra repetida.</p><div id="rParados"></div></div>
+      <div class="card"><h2>Acima do estoque máximo</h2><p class="sub">Itens com mais do que o necessário. Não compre mais até baixar.</p><div id="rExcesso"></div></div>
+      <div class="card wide"><h2>Resumo por pessoa</h2><p class="sub">Quem deu entrada e quem deu saída no período, com a data da última movimentação.</p><div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbPessoas"><thead><tr><th>Pessoa</th><th class="r">Entradas (lançamentos)</th><th class="r">Saídas (lançamentos)</th><th>Última movimentação</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="card wide"><h2>Registro de entradas e saídas</h2><p class="sub" id="rLogSub">Cada movimentação com a data, quem registrou e o que foi. Use os filtros de pessoa e tipo acima.</p><div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbLog"><thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="r">Qtd.</th><th>Pessoa</th><th>Detalhes</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="card wide"><h2>Preços e fornecedores</h2><p class="sub">Preço por unidade nas entradas com valor informado: última compra contra a anterior e onde saiu mais barato. Considera todo o histórico, não só o período.</p><div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbPreco"><thead><tr><th>Produto</th><th>Última compra</th><th class="r">Preço atual</th><th class="r">Anterior</th><th class="r">Variação</th><th>Mais barato em</th></tr></thead><tbody></tbody></table></div>
+        <div class="filters" style="margin:14px 0 6px"><label class="f grow">Ver histórico de preços de um produto<select id="rPrecoProd"></select></label></div><div id="rPrecoHist"></div></div>
+      <div class="card wide"><h2>Validades em estoque</h2><p class="sub">Todos os lotes em estoque dos produtos que controlam validade, do que vence primeiro ao que vence por último.</p><div class="table-wrap" style="box-shadow:none"><table class="stack" id="tbValid"><thead><tr><th>Produto</th><th>Entrou em</th><th class="r">Qtd.</th><th>Validade</th><th>Situação</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </section>
+
+  <!-- AJUDA -->
+  <section class="view" id="view-ajuda" hidden>
+    <div class="card help" style="max-width:760px">
+      <h2 style="color:var(--ink)">Como usar em 4 passos</h2>
+      <ol>
+        <li><strong>Chegou compra?</strong> Clique em <em>Registrar entrada</em>, confira a data, escreva quem recebeu e adicione um item para cada produto que chegou, com quantidade e, se quiser, o valor. Uma nota com café, álcool e açúcar vira uma única entrada de três itens. O saldo sobe sozinho.</li>
+        <li><strong>Pegou algo do armário?</strong> Clique em <em>Registrar saída</em>, escolha o produto, a quantidade e seu nome. O sistema não deixa tirar mais do que existe.</li>
+        <li><strong>Olhe o Painel.</strong> Itens em vermelho ou amarelo estão abaixo do mínimo. A lista "O que precisa comprar" já diz quanto comprar.</li>
+        <li><strong>Contou o armário e não bateu?</strong> Na aba Estoque, clique em <em>Editar</em> no produto, depois em <em>Corrigir saldo</em>, e digite a quantidade contada. O sistema registra a diferença.</li>
+      </ol>
+      <h3 style="color:var(--ink);margin-top:14px">Como funcionam mínimo e máximo</h3>
+      <p><strong>Mínimo:</strong> quando o saldo chega nele, é hora de comprar. <strong>Máximo:</strong> o quanto cabe ou vale a pena guardar. Acima disso o item aparece como "Acima do máximo". Cada produto tem os seus; mude em <em>Editar</em>, na aba Estoque.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Produtos com validade</h3>
+      <p>Em <em>Editar</em> (aba Estoque), marque <em>Este produto tem data de validade</em>. Depois disso, cada entrada pede a validade do item e o sistema controla lote por lote. O Painel avisa o que já venceu e o que vence em 30 dias. Na saída, ele indica qual lote retirar primeiro. Para tirar um lote vencido, use <em>Dar baixa</em> no Painel: a saída fica com o motivo “vencido ou descartado” e não entra no consumo.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Quem deu entrada e saída</h3>
+      <p>Na aba Relatórios, o <em>Resumo por pessoa</em> e o <em>Registro de entradas e saídas</em> mostram a data, a hora em que foi registrado e quem recebeu ou retirou cada item. Filtre por período, pessoa e tipo, e baixe em CSV.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Lista de compras por fornecedor</h3>
+      <p>Em <em>Editar</em>, informe o fornecedor e quanto você costuma comprar de cada vez. Quando o item fica baixo, o Painel sugere essa quantidade, e o botão <em>Copiar lista de compras</em> separa a lista por fornecedor, pronta para colar no e-mail ou WhatsApp.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Preço e fornecedor</h3>
+      <p>Ao informar o valor de cada item na entrada, o sistema mostra o preço por unidade e compara com a última compra. Em Relatórios, <em>Preços e fornecedores</em> mostra a variação de preço e em qual loja saiu mais barato.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Requisições dos setores</h3>
+      <p>Na aba <em>Requisições</em>, qualquer pessoa pede material. Quem aprova confere o estoque e clica em <em>Aprovar e dar baixa</em>: as saídas são registradas em nome de quem pediu e o saldo baixa na hora. Observação: o sistema não separa quem pode aprovar; combine entre vocês quem faz isso.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Orçamento e inventário</h3>
+      <p>No Painel, <em>Definir orçamento</em> fixa o limite mensal de compras por categoria e o sistema avisa ao chegar em 80% e ao passar. <em>Fazer inventário</em> abre uma lista para contar o armário de uma vez; só as diferenças viram ajuste, com o nome de quem contou. Faça uma vez por semana: um aviso aparece no topo quando passar de 7 dias sem contagem.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Balanço do mês</h3>
+      <p>A aba <em>Balanço do mês</em> compara o consumo de cada produto com a média dos até 3 meses anteriores. Quando passa muito do normal (por exemplo, 3 detergentes onde a média era 2), o produto pede o motivo, e ele fica registrado. Dá para copiar o balanço ou baixar em CSV.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Consumo previsto e alerta de gasto a mais</h3>
+      <p>Em <em>Editar</em> (aba Estoque), preencha <em>Consumo previsto por mês</em>. Exemplo: detergente, 1 por semana = 4 por mês. O sistema compara com o que realmente saiu: as saídas registradas mais o que sumiu sem registro, que aparece quando você faz a contagem (<em>Fazer inventário</em>) ou um ajuste de saldo. Se passar do previsto, se o produto acabar antes do fim do mês ou se o ritmo indicar que vai passar, ele entra no Painel (“Consumo acima do previsto”) e no Balanço do mês (“Previsto x real”). Quanto mais vezes você contar o armário, mais cedo o alerta aparece.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Errou um lançamento?</h3>
+      <p>Na aba Movimentações, clique em <em>Cancelar</em> na linha. O lançamento fica no histórico riscado e deixa de contar no saldo. Nada é apagado.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Alguém pagou do bolso?</h3>
+      <p>Na entrada, preencha <em>Quem pagou</em>, o valor e a empresa (Filadélfia, Fmaa ou as duas). A compra vai para a aba <em>Reembolsos</em>, agrupada por pessoa. Para Uber, gráfica ou padaria que não viram item de estoque, use <em>Gasto sem estoque</em>. Quando pagar a pessoa, clique em <em>Marcar como reembolsado</em>. O botão <em>Copiar para colar na planilha</em> leva a lista no formato da planilha de gastos.</p>
+      <h3 style="color:var(--ink);margin-top:14px">Item novo</h3>
+      <p>Aba Estoque, <em>Novo produto</em>. Informe nome, categoria, unidade, mínimo, máximo e o saldo que existe hoje.</p>
+    </div>
+  </section>
+</main>
+
+<!-- Diálogo: movimento -->
+<dialog id="dlgMov" aria-labelledby="movTitulo">
+  <form method="dialog" id="formMov" novalidate>
+    <h2 id="movTitulo">Registrar saída</h2>
+    <label class="f">Produto<select id="mProd"></select></label>
+    <div class="stockline" id="mInfo"></div>
+    <div class="row2">
+      <label class="f">Quantidade<input type="number" id="mQtd" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+      <label class="f">Data<input type="date" id="mData"></label>
+    </div>
+    <label class="f">Quem retirou<input type="text" id="mResp" list="listaPessoas" autocomplete="off" placeholder="Seu nome"></label>
+    <datalist id="listaPessoas"></datalist>
+    <datalist id="listaLojas"></datalist>
+    <datalist id="listaFin"></datalist>
+    <datalist id="listaForn"></datalist>
+    <datalist id="listaSetores"></datalist>
+    <label class="f">Motivo<select id="mMotivo"></select></label>
+    <label class="f">Observação (opcional)<input type="text" id="mObs" placeholder="Ex.: reunião de diretoria"></label>
+    <p class="err-msg" id="mErro" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="mCancelar">Cancelar</button>
+      <button type="submit" class="btn out" id="mSalvar">Salvar saída</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo: entrada (nota com vários itens) -->
+<dialog id="dlgNota" aria-labelledby="nTitulo">
+  <form method="dialog" id="formNota" novalidate>
+    <h2 id="nTitulo">Registrar entrada</h2>
+    <p class="hint">Uma compra ou nota pode trazer vários itens. Preencha tudo o que chegou no dia e salve de uma vez.</p>
+    <div class="row2">
+      <label class="f">Data da entrada<input type="date" id="nData"></label>
+      <label class="f">Quem recebeu<input type="text" id="nResp" list="listaPessoas" autocomplete="off" placeholder="Seu nome"></label>
+    </div>
+    <div class="row2">
+      <label class="f">Fornecedor ou loja (opcional)<input type="text" id="nLoja" list="listaLojas" autocomplete="off" placeholder="Ex.: Mercado Extra"></label>
+      <label class="f">Número da nota (opcional)<input type="text" id="nNota" autocomplete="off" placeholder="Ex.: 12345"></label>
+    </div>
+    <div id="nItens" class="itens" aria-live="polite"></div>
+    <div><button type="button" class="btn small" id="nAdd">+ Adicionar item</button></div>
+    <div class="extra">
+      <div class="row2">
+        <label class="f">Empresa que paga<select id="nEmp"></select></label>
+        <label class="f">Finalidade (opcional)<input type="text" id="nFin" list="listaFin" autocomplete="off" placeholder="Ex.: Novembro Azul"></label>
+      </div>
+      <label class="f">Alguém pagou do próprio bolso? Quem (opcional)<input type="text" id="nPagoPor" list="listaPessoas" autocomplete="off" placeholder="Deixe vazio se o escritório pagou"></label>
+      <p class="hint">Se preencher quem pagou, cada item precisa ter valor e a compra entra na aba Reembolsos.</p>
+    </div>
+    <p class="err-msg" id="nErro" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="nCancelar">Cancelar</button>
+      <button type="submit" class="btn primary" id="nSalvar">Salvar entrada</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo: requisição -->
+<dialog id="dlgReq" aria-labelledby="qTitulo">
+  <form method="dialog" id="formReq" novalidate>
+    <h2 id="qTitulo">Nova requisição de material</h2>
+    <p class="hint">Peça o que precisa. Quem aprova confere o estoque e a saída é registrada em seu nome.</p>
+    <div class="row2">
+      <label class="f">Seu nome<input type="text" id="qNome" list="listaPessoas" autocomplete="off"></label>
+      <label class="f">Setor<input type="text" id="qSetor" list="listaSetores" autocomplete="off" placeholder="Ex.: Fiscal, DP, Recepção"></label>
+    </div>
+    <div class="itens" id="qItens" aria-live="polite"></div>
+    <div><button type="button" class="btn small" id="qAdd">+ Adicionar item</button></div>
+    <label class="f">Para que precisa (opcional)<input type="text" id="qObs" autocomplete="off"></label>
+    <p class="err-msg" id="qErro" role="alert"></p>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="qCancelar">Cancelar</button><button type="submit" class="btn primary" id="qSalvar">Enviar pedido</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: decisão da requisição -->
+<dialog id="dlgDec" aria-labelledby="dTitulo">
+  <form method="dialog" id="formDec" novalidate>
+    <h2 id="dTitulo"></h2>
+    <p class="hint" id="dTexto"></p>
+    <label class="f">Seu nome (quem decide)<input type="text" id="dNome" list="listaPessoas" autocomplete="off"></label>
+    <label class="f" id="dMotW">Motivo da recusa<input type="text" id="dMotivo" autocomplete="off" placeholder="Ex.: sem estoque, compra prevista para a semana que vem"></label>
+    <p class="err-msg" id="dErro" role="alert"></p>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="dCancelar">Voltar</button><button type="submit" class="btn primary" id="dSim">Confirmar</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: motivo do consumo acima do normal -->
+<dialog id="dlgJust" aria-labelledby="jTitulo">
+  <form method="dialog" id="formJust" novalidate>
+    <h2 id="jTitulo">Motivo do consumo acima do normal</h2>
+    <div class="stockline" id="jInfo"></div>
+    <label class="f">O que aconteceu<select id="jMotivo"></select></label>
+    <label class="f">Detalhes (opcional)<textarea id="jTexto" placeholder="Ex.: visita de clientes na semana de 10 a 14"></textarea></label>
+    <label class="f">Seu nome<input type="text" id="jNome" list="listaPessoas" autocomplete="off"></label>
+    <p class="err-msg" id="jErro" role="alert"></p>
+    <div class="dlg-actions"><button type="button" class="btn danger" id="jRemover" hidden>Remover motivo</button><span class="spacer"></span><button type="button" class="btn" id="jCancelar">Cancelar</button><button type="submit" class="btn primary">Salvar motivo</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: orçamento -->
+<dialog id="dlgOrc" aria-labelledby="oTitulo">
+  <form method="dialog" id="formOrc" novalidate>
+    <h2 id="oTitulo">Orçamento mensal</h2>
+    <p class="hint">Limite de compras por mês em cada categoria. O Painel avisa ao chegar em 80% e quando passar de 100%. Deixe em branco o que não quer limitar.</p>
+    <div id="orcCampos" style="display:flex;flex-direction:column;gap:10px"></div>
+    <p class="err-msg" id="oErro" role="alert"></p>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="oCancelar">Cancelar</button><button type="submit" class="btn primary">Salvar orçamento</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: inventário -->
+<dialog id="dlgInv" aria-labelledby="iTitulo">
+  <form method="dialog" id="formInv" novalidate>
+    <h2 id="iTitulo">Inventário (contagem do estoque)</h2>
+    <p class="hint">Conte o que há de verdade e digite ao lado de cada produto. O que ficar em branco não muda. Só o que for diferente do sistema é ajustado, com o seu nome.</p>
+    <div class="row2">
+      <label class="f">Quem contou<input type="text" id="iResp" list="listaPessoas" autocomplete="off" placeholder="Seu nome"></label>
+      <label class="f">Buscar produto<input type="search" id="iBusca" placeholder="Ex.: papel, café"></label>
+    </div>
+    <label class="f">Data da contagem<input type="date" id="iData"></label>
+    <div class="inv-list" id="iLista"></div>
+    <p class="err-msg" id="iErro" role="alert"></p>
+    <div class="dlg-actions"><span class="hint" id="iResumo" style="margin:0"></span><span class="spacer"></span><button type="button" class="btn" id="iCancelar">Cancelar</button><button type="submit" class="btn primary" id="iSalvar">Salvar inventário</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: produto -->
+<dialog id="dlgProd" aria-labelledby="pTitulo">
+  <form method="dialog" id="formProd" novalidate>
+    <h2 id="pTitulo">Novo produto</h2>
+    <label class="f">Nome do produto<input type="text" id="pNome" placeholder="Ex.: Papel A4 (resma 500 folhas)" autocomplete="off"></label>
+    <div class="row2">
+      <label class="f">Categoria<select id="pCat"></select></label>
+      <label class="f">Unidade<select id="pUn"></select></label>
+    </div>
+    <div class="row2">
+      <label class="f">Estoque mínimo<input type="number" id="pMin" inputmode="decimal" min="0" step="any"></label>
+      <label class="f">Estoque máximo<input type="number" id="pMax" inputmode="decimal" min="0" step="any"></label>
+    </div>
+    <p class="hint">Mínimo: avisa que é hora de comprar. Máximo: não passe disso.</p>
+    <label class="chk"><input type="checkbox" id="pValid"> Este produto tem data de validade</label>
+    <div class="row2" id="pIniW">
+      <label class="f" id="pIniL">Saldo que existe hoje<input type="number" id="pIni" inputmode="decimal" min="0" step="any" value="0"></label>
+      <label class="f" id="pIniValW"><span id="pIniValT">Validade desse saldo</span><input type="date" id="pIniVal"></label>
+    </div>
+    <label class="f">Onde fica (opcional)<input type="text" id="pLocal" placeholder="Ex.: Armário da copa, prateleira 2" autocomplete="off"></label>
+    <div class="row2">
+      <label class="f">Quanto compra de cada vez (opcional)<input type="number" id="pCompra" inputmode="decimal" min="0" step="any"></label>
+      <label class="f">Fornecedor (opcional)<input type="text" id="pForn" list="listaForn" autocomplete="off" placeholder="Ex.: Shibata"></label>
+    </div>
+    <p class="hint">A quantidade de compra é a que aparece na lista de compras quando o item está baixo. O fornecedor agrupa a lista.</p>
+    <label class="f">Consumo previsto por mês (opcional)<input type="number" id="pPrev" inputmode="decimal" min="0" step="any" placeholder="Ex.: 4"></label>
+    <p class="hint">Quanto você espera gastar por mês (ex.: 1 por semana = 4). Se sair mais do que isso, o sistema avisa no Painel e no Balanço, mesmo que ninguém tenha registrado a saída: a diferença aparece na contagem.</p>
+    <label class="f">Observação (opcional)<input type="text" id="pObs" autocomplete="off" placeholder="Ex.: dividido com a Fmaa"></label>
+    <p class="err-msg" id="pErro" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="pAjustar" hidden>Corrigir saldo (contagem)</button>
+      <button type="button" class="btn danger" id="pArquivar" hidden>Desativar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="pCancelar">Cancelar</button>
+      <button type="submit" class="btn primary">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo: ajuste -->
+<dialog id="dlgAjuste" aria-labelledby="aTitulo">
+  <form method="dialog" id="formAjuste" novalidate>
+    <h2 id="aTitulo">Ajustar saldo</h2>
+    <p class="hint" id="aInfo"></p>
+    <label class="f">Quantidade contada agora<input type="number" id="aQtd" inputmode="decimal" min="0" step="any"></label>
+    <label class="f">Motivo (opcional)<input type="text" id="aMotivo" placeholder="Ex.: contagem de dezembro"></label>
+    <label class="f">Responsável<input type="text" id="aResp" list="listaPessoas" autocomplete="off" placeholder="Seu nome"></label>
+    <p class="err-msg" id="aErro" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="aCancelar">Cancelar</button>
+      <button type="submit" class="btn primary">Registrar contagem</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo: gasto sem estoque -->
+<dialog id="dlgGasto" aria-labelledby="gTitulo">
+  <form method="dialog" id="formGasto" novalidate>
+    <h2 id="gTitulo">Gasto sem estoque</h2>
+    <p class="hint">Para despesas que não viram item do estoque, como Uber, gráfica ou padaria, pagas do próprio bolso e que precisam ser reembolsadas.</p>
+    <label class="f">O que foi<input type="text" id="gDesc" autocomplete="off" placeholder="Ex.: Uber para o cartório"></label>
+    <div class="row2">
+      <label class="f">Valor, em R$<input type="text" id="gValor" inputmode="decimal" placeholder="Ex.: 11,95"></label>
+      <label class="f">Data<input type="date" id="gData"></label>
+    </div>
+    <label class="f">Quem pagou (a reembolsar)<input type="text" id="gPessoa" list="listaPessoas" autocomplete="off" placeholder="Nome"></label>
+    <div class="row2">
+      <label class="f">Empresa que paga<select id="gEmp"></select></label>
+      <label class="f">Onde comprou (opcional)<input type="text" id="gLoja" list="listaLojas" autocomplete="off" placeholder="Ex.: Uber"></label>
+    </div>
+    <label class="f">Finalidade (opcional)<input type="text" id="gFin" list="listaFin" autocomplete="off" placeholder="Ex.: Novembro Azul"></label>
+    <p class="err-msg" id="gErro" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="gCancelar">Cancelar</button>
+      <button type="submit" class="btn primary">Salvar gasto</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diálogo: confirmar -->
+<dialog id="dlgConf" aria-labelledby="cTitulo">
+  <form method="dialog" id="formConf">
+    <h2 id="cTitulo">Confirmar</h2>
+    <p id="cTexto" style="margin:0"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="cNao">Voltar</button>
+      <button type="submit" class="btn danger" id="cSim">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- constantes ---------- */
+var CATS = [
+  {id:"escritorio", nome:"Material de escritório", cor:"var(--cat-esc)"},
+  {id:"copa",       nome:"Copa e café",            cor:"var(--cat-copa)"},
+  {id:"limpeza",    nome:"Limpeza",                cor:"var(--cat-limp)"},
+  {id:"informatica",nome:"Informática",            cor:"var(--cat-info)"},
+  {id:"outros",     nome:"Outros",                 cor:"var(--cat-out)"}
+];
+var UNIDADES = ["un","caixa","pacote","resma","rolo","frasco","galão","kg","litro","par","fardo"];
+var SIT = {
+  zero:{txt:"Zerado", ord:0},
+  low: {txt:"Abaixo do mínimo", ord:1},
+  ok:  {txt:"Normal", ord:2},
+  over:{txt:"Acima do máximo", ord:3}
+};
+var EMPRESAS = [
+  {id:"filadelfia", nome:"Filadélfia"},
+  {id:"fmaa",       nome:"Fmaa"},
+  {id:"ambas",      nome:"Filadélfia e Fmaa (dividir)"}
+];
+var MOTIVOS = [
+  {id:"uso",     nome:"Uso no escritório"},
+  {id:"vencido", nome:"Vencido ou descartado"},
+  {id:"perda",   nome:"Perda ou avaria"}
+];
+var JANELA_CONSUMO_DIAS = 60;
+var PARADO_DIAS = 60;
+var VENCE_DIAS = 30;     // aviso de validade: itens que vencem em até 30 dias
+
+/* ---------- estado ---------- */
+var db = null;
+var produtos = [];     // {id, nome, categoria, unidade, minimo, maximo, local, ativo, exemplo}
+var movs = [];         // {id, produtoId, tipo, qtd, data, responsavel, obs, valor, cancelado, criadoEm, exemplo}
+var gastos = [];       // gastos sem estoque: {id, descricao, valor, data, loja, finalidade, empresa, pagoPor, reembolsado, cancelado, exemplo}
+var prodPronto = false, movPronto = false, gasPronto = false;
+function pronto(){ return prodPronto && movPronto && gasPronto; }
+var config = {};        // config/orcamento: {limites:{categoria:valor, total:valor}}
+var requisicoes = [];   // {id, solicitante, setor, itens:[{produtoId,qtd}], obs, status, data, criadoEm, decididoPor, motivoRecusa}
+var justs = [];         // justificativas de consumo: id = "AAAA-MM__produtoId"
+var invs = [];          // inventários: {id, data, responsavel, contados, divergencias, itens}
+var saldoDe = {};      // produtoId -> saldo
+var view = "painel";
+var podeEscrever = true;
+
+/* ---------- utilidades ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag, cls, txt){ var e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; }
+function clear(n){ while(n.firstChild) n.removeChild(n.firstChild); }
+function hojeISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function isoDe(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function addDias(iso,n){ var p=iso.split("-"); var d=new Date(+p[0],+p[1]-1,+p[2]); d.setDate(d.getDate()+n); return isoDe(d); }
+function diasEntre(a,b){ var pa=a.split("-"),pb=b.split("-"); return Math.round((new Date(+pb[0],+pb[1]-1,+pb[2])-new Date(+pa[0],+pa[1]-1,+pa[2]))/86400000); }
+function fmtData(iso){ if(!iso) return ""; var p=iso.split("-"); return p[2]+"/"+p[1]+"/"+p[0]; }
+var nf = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2});
+function fmtN(n){ return nf.format(Math.round(n*100)/100); }
+var mf = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
+function fmtR(n){ return mf.format(n||0); }
+function parseNum(s){ if(s==null) return NaN; s=String(s).trim(); if(!s) return NaN; s=s.replace(/[R$\s]/g,""); if(s.indexOf(",")>-1) s=s.replace(/\./g,"").replace(",","."); return Number(s); }
+function norm(s){ return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase(); }
+function catDe(id){ for(var i=0;i<CATS.length;i++) if(CATS[i].id===id) return CATS[i]; return CATS[CATS.length-1]; }
+function novoId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function prodPorId(id){ for(var i=0;i<produtos.length;i++) if(produtos[i].id===id) return produtos[i]; return null; }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(function(){t.hidden=true;},3200); }
+function nomeSalvo(){ try{ return localStorage.getItem("estoque_nome")||""; }catch(e){ return ""; } }
+function salvarNome(n){ try{ localStorage.setItem("estoque_nome",n); }catch(e){} }
+function empresaSalva(){ try{ var v=localStorage.getItem("estoque_empresa"); if(v&&EMPRESAS.some(function(e){return e.id===v;})) return v; }catch(e){} return "filadelfia"; }
+function salvarEmpresa(v){ try{ localStorage.setItem("estoque_empresa",v); }catch(e){} }
+function empNome(id){ for(var i=0;i<EMPRESAS.length;i++) if(EMPRESAS[i].id===id) return EMPRESAS[i].nome; return "Filadélfia"; }
+function empCurto(id){ return id==="ambas" ? "Filadélfia e Fmaa" : empNome(id); }
+
+/* ---------- cálculo ---------- */
+function recalcular(){
+  saldoDe = {};
+  for(var i=0;i<movs.length;i++){
+    var m=movs[i]; if(m.cancelado) continue;
+    var q = Number(m.qtd)||0;
+    var d = m.tipo==="saida" ? -q : q;   // ajuste já vem com sinal
+    saldoDe[m.produtoId] = (saldoDe[m.produtoId]||0) + d;
+  }
+}
+function saldo(p){ return Math.round(((saldoDe[p.id]||0))*1000)/1000; }
+function situacao(p){
+  var s=saldo(p);
+  if(s<=0) return "zero";
+  if(s<=p.minimo) return "low";
+  if(p.maximo>0 && s>p.maximo) return "over";
+  return "ok";
+}
+function maximoEfetivo(p){ return p.maximo>0 ? p.maximo : Math.max(p.minimo*2, p.minimo+1); }
+function sugestao(p){ if(p.compra>0) return p.compra; var q=maximoEfetivo(p)-saldo(p); return Math.max(0, Math.ceil(q*100)/100); }
+function consumoDiario(p){
+  var hoje=hojeISO(), ini=addDias(hoje,-JANELA_CONSUMO_DIAS), tot=0, primeira=null;
+  for(var i=0;i<movs.length;i++){
+    var m=movs[i]; if(m.cancelado||m.produtoId!==p.id) continue;
+    if(!primeira||m.data<primeira) primeira=m.data;
+    if(m.tipo==="saida" && (!m.motivo||m.motivo==="uso") && m.data>=ini) tot+=Number(m.qtd)||0;
+  }
+  if(!tot) return 0;
+  var desde = primeira && primeira>ini ? primeira : ini;
+  var dias = Math.max(7, diasEntre(desde,hoje)+1);
+  return tot/dias;
+}
+function duracao(p){
+  var c=consumoDiario(p), s=saldo(p);
+  if(!c) return null;
+  if(s<=0) return 0;
+  return Math.floor(s/c);
+}
+/* Lotes: cada entrada (e saldo inicial) é um lote com sua validade. As saídas consomem os lotes em ordem de data:
+   primeiro o que vence antes e ainda está dentro do prazo; lote já vencido só sai quando não há outro
+   ou quando a saída é do tipo "vencido ou descartado". */
+function lotesDe(p){
+  var evs=movs.filter(function(m){ return !m.cancelado && m.produtoId===p.id; })
+    .sort(function(a,b){ return a.data<b.data?-1:a.data>b.data?1:((a.criadoEm||"")<(b.criadoEm||"")?-1:1); });
+  var lotes=[];
+  function ord(a,b){ if(a.validade!==b.validade){ if(!a.validade) return 1; if(!b.validade) return -1; return a.validade<b.validade?-1:1; } return a.data<b.data?-1:a.data>b.data?1:0; }
+  evs.forEach(function(m){
+    var q=Number(m.qtd)||0;
+    var consome = m.tipo==="saida" ? q : (m.tipo==="ajuste" && q<0 ? -q : 0);
+    if(consome>0){
+      var vivos=lotes.filter(function(l){return l.restante>1e-9;}).sort(ord);
+      var prazo=vivos.filter(function(l){return !l.validade || l.validade>=m.data;});
+      var fora=vivos.filter(function(l){return l.validade && l.validade<m.data;});
+      var fila = m.motivo==="vencido" ? fora.concat(prazo) : prazo.concat(fora);
+      for(var i=0;i<fila.length && consome>1e-9;i++){ var t=Math.min(fila[i].restante,consome); fila[i].restante-=t; consome-=t; }
+    }else if(q>0){
+      lotes.push({validade:m.validade||"",data:m.data,restante:q,resp:m.responsavel,id:m.id});
+    }
+  });
+  return lotes.filter(function(l){return l.restante>1e-9;}).sort(ord);
+}
+function statusValidade(v){ var d=diasEntre(hojeISO(),v); return d<0?"vencido":(d<=VENCE_DIAS?"vence":"ok"); }
+function textoPrazo(v){
+  var d=diasEntre(hojeISO(),v);
+  if(d<0) return "vencido há "+(-d)+(d===-1?" dia":" dias");
+  if(d===0) return "vence hoje";
+  return "vence em "+d+(d===1?" dia":" dias");
+}
+/* lotes com validade que já venceram ou vencem em breve, de todos os produtos que controlam validade */
+function avisosValidade(){
+  var out=[];
+  ativos().forEach(function(p){
+    if(!p.validade) return;
+    lotesDe(p).forEach(function(l){ if(!l.validade) return; var s=statusValidade(l.validade); if(s!=="ok") out.push({p:p,l:l,s:s}); });
+  });
+  out.sort(function(a,b){ return a.l.validade<b.l.validade?-1:a.l.validade>b.l.validade?1:0; });
+  return out;
+}
+function ativos(){ return produtos.filter(function(p){return p.ativo!==false;}); }
+function nomeProd(id){ var p=prodPorId(id); return p?p.nome:"(produto removido)"; }
+
+/* ---------- Firestore-like helpers ---------- */
+function docToObj(s){ var d=s.data()||{}; var o={}; for(var k in d) o[k]=d[k]; o.id=s.id; return o; }
+function erroDb(e){
+  var c = e && e.code;
+  if(c==="quota_exceeded") return "O banco de dados atingiu o limite. Avise o responsável pelo sistema.";
+  if(c==="invalid_argument") return "Você não tem permissão para alterar o estoque. Peça ao responsável para liberar seu acesso como colaborador.";
+  if(c==="revoked"||c==="not_granted"||c==="unavailable") return "Sem conexão com o estoque agora. Tente de novo em instantes.";
+  return "Não foi possível salvar. Tente de novo.";
+}
+function mostrarErro(msg){ var b=$("bnErro"); if(msg){ b.textContent=msg; b.hidden=false; } else b.hidden=true; }
+
+/* ---------- carga ---------- */
+async function iniciar(){
+  var t=setTimeout(function(){
+    if(!pronto()) $("loading").textContent="Ainda carregando… se demorar, confira sua conexão.";
+  },10000);
+  try{
+    var claude = window.claude;
+    db = claude && claude.use ? await claude.use("db") : null;
+  }catch(e){ db=null; }
+  if(!db){
+    clearTimeout(t);
+    $("loading").hidden=true;
+    mostrarErro("Não foi possível abrir o banco de dados do estoque. Entre na sua conta e abra o link de novo.");
+    return;
+  }
+  try{
+    var u = await window.claude.use("user");
+    if(u && u.can){ var c=await u.can("data.write"); if(c===false) podeEscrever=false; }
+  }catch(e){}
+  if(!podeEscrever){
+    mostrarErro("Você pode ver o estoque, mas não registrar movimentos. Peça acesso de colaborador ao responsável.");
+    ["btnEntrada","btnSaida"].forEach(function(i){$(i).disabled=true;});
+  }
+  db.collection("produtos").onSnapshot(function(snap){
+    produtos = snap.docs.map(docToObj);
+    prodPronto = true; clearTimeout(t); aoMudarDados();
+  }, function(e){ clearTimeout(t); mostrarErro("Erro ao ler os produtos ("+(e&&e.code||"desconhecido")+")."); });
+  db.collection("movimentos").onSnapshot(function(snap){
+    movs = snap.docs.map(docToObj);
+    movPronto = true; clearTimeout(t); aoMudarDados();
+  }, function(e){ clearTimeout(t); mostrarErro("Erro ao ler as movimentações ("+(e&&e.code||"desconhecido")+")."); });
+  db.collection("gastos").onSnapshot(function(snap){
+    gastos = snap.docs.map(docToObj);
+    gasPronto = true; clearTimeout(t); aoMudarDados();
+  }, function(e){ clearTimeout(t); mostrarErro("Erro ao ler os gastos ("+(e&&e.code||"desconhecido")+")."); });
+  // coleções auxiliares: se falharem, o resto do sistema continua funcionando
+  function assina(nome,fn){ db.collection(nome).onSnapshot(function(snap){ fn(snap.docs.map(docToObj)); aoMudarDados(); }, function(){}); }
+  assina("config",function(l){ config={}; l.forEach(function(d){ config[d.id]=d; }); });
+  assina("requisicoes",function(l){ requisicoes=l; });
+  assina("justificativas",function(l){ justs=l; });
+  assina("inventarios",function(l){ invs=l; invOk=true; });
+}
+function aoMudarDados(){
+  if(!pronto()) return;
+  recalcular();
+  $("loading").hidden=true;
+  $("view-"+view).hidden=false;
+  var temEx = produtos.some(function(p){return p.exemplo;}) || movs.some(function(m){return m.exemplo;}) || gastos.some(function(g){return g.exemplo;});
+  $("bnExemplo").hidden = !temEx || !podeEscrever;
+  renderBadge();
+  renderLembrete();
+  renderTudo();
+}
+
+/* ---------- navegação ---------- */
+function irPara(v){
+  view=v;
+  document.querySelectorAll("nav.tabs button").forEach(function(b){ b.setAttribute("aria-selected", b.dataset.view===v?"true":"false"); });
+  document.querySelectorAll(".view").forEach(function(s){ s.hidden = (s.id!=="view-"+v) || !pronto(); });
+  if(pronto()) renderTudo();
+  try{ history.replaceState(null,"","#"+v); }catch(e){}
+}
+document.querySelectorAll("nav.tabs button").forEach(function(b){ b.addEventListener("click",function(){ irPara(b.dataset.view); }); });
+
+/* ---------- render ---------- */
+function renderTudo(){
+  if(view==="painel") renderPainel();
+  else if(view==="estoque") renderEstoque();
+  else if(view==="historico") renderHistorico();
+  else if(view==="reembolsos") renderReembolsos();
+  else if(view==="requisicoes") renderRequisicoes();
+  else if(view==="balanco") renderBalanco();
+  else if(view==="relatorios") renderRelatorios();
+}
+function renderBadge(){
+  var q=requisicoes.filter(function(r){return r.status==="pendente";}).length;
+  var b3=$("badgeReq"); b3.hidden=!q; b3.textContent=q;
+  var n=ativos().filter(function(p){var s=situacao(p);return s==="zero"||s==="low";}).length;
+  var b=$("badgeRepor"); b.hidden=!n; b.textContent=n;
+  var r=linhasReemb().filter(function(l){return !l.pago;}).length;
+  var b2=$("badgeReemb"); b2.hidden=!r; b2.textContent=r;
+}
+
+function gauge(p){
+  var s=Math.max(0,saldo(p)), max=maximoEfetivo(p), topo=Math.max(max,s)*1.0;
+  var g=el("div","gauge st-"+situacao(p));
+  var f=el("div","fill"); f.style.width=Math.min(100,(s/topo)*100)+"%"; g.appendChild(f);
+  var tm=el("div","tick"); tm.style.left="calc("+Math.min(100,(p.minimo/topo)*100)+"% - 1px)"; tm.title="Mínimo: "+fmtN(p.minimo); g.appendChild(tm);
+  var tx=el("div","tick max"); tx.style.left="calc("+Math.min(100,(max/topo)*100)+"% - 1px)"; tx.title="Máximo: "+fmtN(max); g.appendChild(tx);
+  g.setAttribute("role","img");
+  g.setAttribute("aria-label","Saldo "+fmtN(s)+", mínimo "+fmtN(p.minimo)+", máximo "+fmtN(max));
+  return g;
+}
+function pill(p){ var s=situacao(p); return el("span","pill st-"+s,SIT[s].txt); }
+function catTag(id){ var c=catDe(id); var s=el("span","cat"); var i=el("i"); i.style.setProperty("--c",c.cor); s.appendChild(i); s.appendChild(document.createTextNode(c.nome)); return s; }
+function txtDuracao(p){ var d=duracao(p); if(d===null) return "—"; if(d===0) return "acabou"; if(d>365) return "mais de 1 ano"; return "≈ "+d+(d===1?" dia":" dias"); }
+
+/* painel */
+function renderPainel(){
+  var at=ativos(), c={zero:0,low:0,ok:0,over:0};
+  at.forEach(function(p){ c[situacao(p)]++; });
+  var tiles=$("tiles"); clear(tiles);
+  function tile(cls,k,v,s,filtro){
+    var b=el("button","tile "+cls); b.type="button";
+    b.appendChild(el("div","k",k)); b.appendChild(el("div","v num",String(v))); b.appendChild(el("div","s",s));
+    b.addEventListener("click",function(){ $("fSit").value=filtro||""; $("fCat").value=""; $("fBusca").value=""; irPara("estoque"); });
+    tiles.appendChild(b);
+  }
+  tile("bad","Zerados",c.zero,"precisam de compra já","zero");
+  tile("warn","Abaixo do mínimo",c.low,"comprar em breve","low");
+  tile("good","Normais",c.ok,"nível saudável","ok");
+  tile("over","Acima do máximo",c.over,"não comprar mais","over");
+  tile("","Produtos ativos",at.length,"cadastrados","");
+  var aReemb=linhasReemb().filter(function(l){return !l.pago;});
+  var totReemb=aReemb.reduce(function(s,l){return s+l.valor;},0);
+  var tr=el("button","tile"); tr.type="button";
+  tr.appendChild(el("div","k","A reembolsar")); tr.appendChild(el("div","v num",fmtR(totReemb))); tr.appendChild(el("div","s",aReemb.length?aReemb.length+(aReemb.length===1?" lançamento":" lançamentos"):"nada pendente"));
+  tr.addEventListener("click",function(){ irPara("reembolsos"); });
+  tiles.appendChild(tr);
+  var nReq=requisicoes.filter(function(r){return r.status==="pendente";}).length;
+  if(nReq){
+    var tq=el("button","tile warn"); tq.type="button";
+    tq.appendChild(el("div","k","Requisições")); tq.appendChild(el("div","v num",String(nReq))); tq.appendChild(el("div","s","aguardando aprovação"));
+    tq.addEventListener("click",function(){ $("qSt").value="pendente"; irPara("requisicoes"); });
+    tiles.appendChild(tq);
+  }
+  var bal=dadosBalanco(hojeISO().slice(0,7)), semMot=bal.linhas.filter(function(l){return l.flag&&!l.just;}).length;
+  if(semMot){
+    var tm=el("button","tile warn"); tm.type="button";
+    tm.appendChild(el("div","k","Consumo acima do normal")); tm.appendChild(el("div","v num",String(semMot))); tm.appendChild(el("div","s","sem motivo informado"));
+    tm.addEventListener("click",function(){ $("bMes").value=hojeISO().slice(0,7); irPara("balanco"); });
+    tiles.appendChild(tm);
+  }
+  var rastreia=ativos().some(function(p){return p.validade;});
+  var av=avisosValidade(), nVenc=av.filter(function(a){return a.s==="vencido";}).length, nVence=av.length-nVenc;
+  var tv=$("cardValid"); tv.hidden=!rastreia;
+  if(rastreia){
+    var tb=el("button","tile "+(nVenc?"bad":(nVence?"warn":"good"))); tb.type="button";
+    tb.appendChild(el("div","k","Validade")); tb.appendChild(el("div","v num",String(av.length)));
+    tb.appendChild(el("div","s",av.length?nVenc+(nVenc===1?" vencido":" vencidos")+" · "+nVence+" a vencer":"nada vencendo"));
+    tb.addEventListener("click",function(){ tv.scrollIntoView({behavior:"smooth",block:"start"}); });
+    tiles.appendChild(tb);
+    var LV=$("listaValid"); clear(LV);
+    if(!av.length){ var ev=el("div","empty"); ev.appendChild(el("strong",null,"Tudo dentro do prazo.")); ev.appendChild(document.createTextNode(" Nenhum lote vence nos próximos "+VENCE_DIAS+" dias.")); LV.appendChild(ev); }
+    av.forEach(function(a){
+      var r=el("div","rep-row");
+      var x=el("div"); x.appendChild(el("div","n",a.p.nome));
+      x.appendChild(el("div","m",fmtN(a.l.restante)+" "+a.p.unidade+" · validade "+fmtData(a.l.validade)+" · entrou em "+fmtData(a.l.data)));
+      var y=el("div","buy"); y.appendChild(el("span","pill "+(a.s==="vencido"?"st-zero":"st-low"),textoPrazo(a.l.validade)));
+      if(a.s==="vencido" && podeEscrever){
+        var bb=el("button","btn small","Dar baixa"); bb.type="button"; bb.style.marginTop="6px";
+        bb.addEventListener("click",function(){ abrirMov(a.p.id,{qtd:a.l.restante,motivo:"vencido"}); });
+        var wrap=el("div"); wrap.appendChild(bb); y.appendChild(wrap);
+      }
+      r.appendChild(x); r.appendChild(y); LV.appendChild(r);
+    });
+  }
+
+  var pv=linhasPrevisao(hojeISO().slice(0,7)), pvAl=pv.filter(function(l){return l.st!=="ok";});
+  var cp=$("cardPrev"); cp.hidden=!pv.length;
+  if(pv.length){
+    var tp=el("button","tile "+(pvAl.some(function(l){return l.st==="acima"||l.st==="acabou";})?"bad":(pvAl.length?"warn":"good"))); tp.type="button";
+    tp.appendChild(el("div","k","Consumo x previsto")); tp.appendChild(el("div","v num",String(pvAl.length)));
+    tp.appendChild(el("div","s",pvAl.length?(pvAl.length===1?"produto fora do previsto":"produtos fora do previsto"):"tudo dentro do previsto"));
+    tp.addEventListener("click",function(){ cp.scrollIntoView({behavior:"smooth",block:"start"}); });
+    tiles.appendChild(tp);
+    var LP=$("listaPrev"); clear(LP);
+    if(!pvAl.length){ var ep=el("div","empty"); ep.appendChild(el("strong",null,"Tudo dentro do previsto.")); ep.appendChild(document.createTextNode(" Nenhum produto passou do consumo do mês.")); LP.appendChild(ep); }
+    pvAl.forEach(function(l){
+      var r=el("div","rep-row"), a=el("div"); a.appendChild(el("div","n",l.p.nome)); a.appendChild(el("div","m",descPrev(l)));
+      var b=el("div","buy"); b.appendChild(el("span","pill "+PREV_ST[l.st][1],PREV_ST[l.st][0]));
+      if(l.st==="ritmo") b.appendChild(el("small",null,"projeção "+fmtN(l.proj)+" no mês"));
+      r.appendChild(a); r.appendChild(b); LP.appendChild(r);
+    });
+  }
+
+  var rep=at.filter(function(p){var s=situacao(p);return s==="zero"||s==="low";})
+    .sort(function(a,b){ var sa=situacao(a)==="zero"?0:1, sb=situacao(b)==="zero"?0:1; return sa-sb || a.nome.localeCompare(b.nome,"pt-BR"); });
+  var L=$("listaRepor"); clear(L);
+  $("btnCopiarCompras").hidden = !rep.length;
+  if(!rep.length){ var e=el("div","empty"); e.appendChild(el("strong",null,"Tudo certo.")); e.appendChild(document.createTextNode(" Nenhum item abaixo do mínimo.")); L.appendChild(e); }
+  rep.forEach(function(p){
+    var r=el("div","rep-row");
+    var a=el("div"); a.appendChild(el("div","n",p.nome));
+    a.appendChild(el("div","m","Saldo "+fmtN(saldo(p))+" "+p.unidade+" · mínimo "+fmtN(p.minimo)+" · "+catDe(p.categoria).nome+(p.fornecedor?" · "+p.fornecedor:"")));
+    var b=el("div","buy num"); b.appendChild(document.createTextNode("Comprar "+fmtN(sugestao(p))+" "+p.unidade));
+    b.appendChild(el("small",null,situacao(p)==="zero"?"Zerado":"Abaixo do mínimo"));
+    r.appendChild(a); r.appendChild(b); L.appendChild(r);
+  });
+
+  var U=$("ultimas"); clear(U);
+  var ult=movs.slice().sort(cmpMovDesc).slice(0,8);
+  if(!ult.length){ U.appendChild(el("div","empty","Nenhuma movimentação ainda. Use os botões de entrada e saída no topo.")); }
+  ult.forEach(function(m){
+    var r=el("div","rep-row");
+    var a=el("div"); a.appendChild(el("div","n",nomeProd(m.produtoId)));
+    a.appendChild(el("div","m",fmtData(m.data)+(m.responsavel?" · "+m.responsavel:"")));
+    var b=el("div","buy num"); var t=el("span","tipo "+tipoCls(m.tipo),qtdTxt(m)); if(m.cancelado) t.style.textDecoration="line-through"; b.appendChild(t);
+    b.appendChild(el("small",null,m.cancelado?"cancelado":tipoNome(m.tipo)));
+    r.appendChild(a); r.appendChild(b); U.appendChild(r);
+  });
+  renderOrcamento(); renderInventarioCard();
+}
+function tipoCls(t){ return t==="entrada"?"e":t==="saida"?"s":"a"; }
+function tipoNome(t){ return t==="entrada"?"Entrada":t==="saida"?"Saída":"Ajuste"; }
+function qtdTxt(m){
+  var q=Number(m.qtd)||0, p=prodPorId(m.produtoId), u=p?" "+p.unidade:"";
+  if(m.tipo==="entrada") return "+"+fmtN(q)+u;
+  if(m.tipo==="saida") return "−"+fmtN(q)+u;
+  return (q>=0?"+":"−")+fmtN(Math.abs(q))+u;
+}
+function cmpMovDesc(a,b){ if(a.data!==b.data) return a.data<b.data?1:-1; return (a.criadoEm||"")<(b.criadoEm||"")?1:-1; }
+
+/* estoque */
+function montarFiltroCat(sel,comTodas){
+  var atual=sel.value; clear(sel);
+  if(comTodas){ var o=el("option",null,"Todas"); o.value=""; sel.appendChild(o); }
+  CATS.forEach(function(c){ var o=el("option",null,c.nome); o.value=c.id; sel.appendChild(o); });
+  sel.value=atual;
+}
+function renderEstoque(){
+  var q=norm($("fBusca").value), cat=$("fCat").value, sit=$("fSit").value;
+  var lista=ativos().filter(function(p){
+    if(cat && p.categoria!==cat) return false;
+    if(sit && situacao(p)!==sit) return false;
+    if(q && norm(p.nome+" "+(p.local||"")).indexOf(q)<0) return false;
+    return true;
+  }).sort(function(a,b){ return SIT[situacao(a)].ord-SIT[situacao(b)].ord || a.nome.localeCompare(b.nome,"pt-BR"); });
+  var tb=$("tbEstoque").querySelector("tbody"); clear(tb);
+  if(!lista.length){
+    var tr=el("tr"), td=el("td","full"); td.colSpan=6;
+    td.appendChild(el("div","empty", ativos().length? "Nenhum produto com esses filtros." : "Nenhum produto cadastrado. Clique em Novo produto."));
+    tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  lista.forEach(function(p){
+    var tr=el("tr");
+    var t1=el("td","full"); var n=el("div","prod-name",p.nome); t1.appendChild(n);
+    var sub=el("div","prod-sub"); sub.appendChild(catTag(p.categoria)); if(p.local){ sub.appendChild(document.createTextNode("  ·  "+p.local)); } t1.appendChild(sub);
+    if(p.validade){
+      var lv=lotesDe(p).filter(function(l){return l.validade;})[0];
+      var vl=el("div","prod-sub");
+      if(lv){ var sv=statusValidade(lv.validade); vl.appendChild(el("span","pill "+(sv==="vencido"?"st-zero":sv==="vence"?"st-low":"st-ok"),sv==="ok"?"Validade "+fmtData(lv.validade):textoPrazo(lv.validade))); vl.style.marginTop="4px"; }
+      else vl.textContent="Validade não informada";
+      t1.appendChild(vl);
+    }
+    var t2=el("td","r"); var s=el("span","saldo num",fmtN(saldo(p))); s.appendChild(el("small",null,p.unidade)); t2.appendChild(s);
+    var t3=el("td"); t3.appendChild(gauge(p)); var rg=el("div","prod-sub num","mín. "+fmtN(p.minimo)+" | máx. "+fmtN(maximoEfetivo(p))); t3.appendChild(rg);
+    var t4=el("td"); t4.appendChild(pill(p));
+    var t5=el("td","r num",txtDuracao(p)); t5.dataset.l="Dura";
+    var t6=el("td","full"); var ac=el("div","row-actions");
+    function bt(txt,fn,cls){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.disabled=!podeEscrever; b.addEventListener("click",fn); ac.appendChild(b); }
+    bt("Entrada",function(){ abrirNota(p.id); },"");
+    bt("Saída",function(){ abrirMov(p.id); },"");
+    bt("Editar",function(){ abrirProduto(p.id); },"");
+    t6.appendChild(ac);
+    [t1,t2,t3,t4,t5,t6].forEach(function(t){ tr.appendChild(t); });
+    tb.appendChild(tr);
+  });
+}
+
+/* histórico */
+function renderHistorico(){
+  var q=norm($("hBusca").value), tp=$("hTipo").value, de=$("hDe").value, ate=$("hAte").value;
+  var lista=movs.filter(function(m){
+    if(tp && m.tipo!==tp) return false;
+    if(de && m.data<de) return false;
+    if(ate && m.data>ate) return false;
+    if(q && norm(nomeProd(m.produtoId)+" "+(m.responsavel||"")+" "+(m.obs||"")).indexOf(q)<0) return false;
+    return true;
+  }).sort(cmpMovDesc);
+  var tb=$("tbHist").querySelector("tbody"); clear(tb);
+  if(!lista.length){ var tr=el("tr"),td=el("td","full"); td.colSpan=7; td.appendChild(el("div","empty","Nenhuma movimentação encontrada.")); tr.appendChild(td); tb.appendChild(tr); return; }
+  var max=300, corte=lista.length>max;
+  lista.slice(0,max).forEach(function(m){
+    var tr=el("tr", m.cancelado?"cancelado":"");
+    var tdD=el("td","num",fmtData(m.data));
+    var tdT=el("td"); tdT.appendChild(el("span","tipo "+tipoCls(m.tipo),tipoNome(m.tipo)));
+    var tdP=el("td","full"); tdP.appendChild(el("div","prod-name",nomeProd(m.produtoId)));
+    var tdQ=el("td","r num",qtdTxt(m));
+    var tdR=el("td",null,m.responsavel||"—"); tdR.dataset.l="Responsável";
+    var extra=[];
+    if(m.loja) extra.push(m.loja);
+    if(m.nota) extra.push("nota "+m.nota);
+    if(m.setor) extra.push("setor "+m.setor);
+    if(m.validade) extra.push("validade "+fmtData(m.validade));
+    if(m.motivo==="vencido") extra.push("vencido ou descartado");
+    if(m.motivo==="perda") extra.push("perda ou avaria");
+    if(m.finalidade) extra.push(m.finalidade);
+    if(m.valor) extra.push(fmtR(m.valor));
+    if(m.pagoPor) extra.push("pago por "+m.pagoPor+(m.reembolsado?" (reembolsado)":" (a reembolsar)"));
+    var obsTxt=[m.obs||""].concat(extra).filter(Boolean).join(" · ");
+    var tdO=el("td",null,obsTxt||"—"); tdO.dataset.l="Obs.";
+    var tdA=el("td","keep");
+    if(!m.cancelado && podeEscrever){ var b=el("button","btn small","Cancelar"); b.type="button"; b.addEventListener("click",function(){ cancelarMov(m); }); tdA.appendChild(b); }
+    else if(m.cancelado){ tdA.appendChild(el("span","prod-sub","cancelado")); }
+    [tdD,tdT,tdP,tdQ,tdR,tdO,tdA].forEach(function(t){ tr.appendChild(t); });
+    tb.appendChild(tr);
+  });
+  if(corte){ var tr2=el("tr"),td2=el("td","full"); td2.colSpan=7; td2.appendChild(el("div","empty","Mostrando as "+max+" mais recentes de "+lista.length+". Use os filtros para ver as outras.")); tr2.appendChild(td2); tb.appendChild(tr2); }
+}
+
+/* relatórios */
+function periodo(){
+  var v=$("rPer").value, hoje=hojeISO(), d=new Date(), ini, fim=hoje;
+  if(v==="mes"){ ini=hoje.slice(0,8)+"01"; }
+  else if(v==="mesant"){ var a=new Date(d.getFullYear(),d.getMonth()-1,1), b=new Date(d.getFullYear(),d.getMonth(),0); ini=isoDe(a); fim=isoDe(b); }
+  else if(v==="30"){ ini=addDias(hoje,-29); }
+  else if(v==="90"){ ini=addDias(hoje,-89); }
+  else if(v==="ano"){ ini=hoje.slice(0,4)+"-01-01"; }
+  else { ini=$("rDe").value||"0000-01-01"; fim=$("rAte").value||hoje; }
+  return {ini:ini,fim:fim};
+}
+function barras(cont,itens,fmt,cor){
+  clear(cont);
+  if(!itens.length){ cont.appendChild(el("div","empty","Sem dados no período.")); return; }
+  var max=Math.max.apply(null,itens.map(function(i){return i.v;}))||1;
+  itens.forEach(function(i){
+    var r=el("div","bar-row"); var l=el("div","lbl",i.l); l.title=i.l;
+    var t=el("div","track"); var s=el("span"); s.style.width=Math.max(2,(i.v/max)*100)+"%"; s.style.setProperty("--bar",i.cor||cor||"var(--accent)"); t.appendChild(s);
+    r.appendChild(l); r.appendChild(t); r.appendChild(el("div","val num",fmt(i.v))); cont.appendChild(r);
+  });
+}
+function movsPeriodo(){
+  var p=periodo();
+  return movs.filter(function(m){ return !m.cancelado && m.data>=p.ini && m.data<=p.fim; });
+}
+function renderRelatorios(){
+  $("rDeW").hidden=$("rAteW").hidden=($("rPer").value!=="custom");
+  var ms=movsPeriodo(), ent=0, sai=0, desc=0, gasto=0, porCat={}, gastoCat={}, porProd={}, porPessoa={}, porSetor={};
+  ms.forEach(function(m){
+    var q=Number(m.qtd)||0, p=prodPorId(m.produtoId), cat=p?p.categoria:"outros";
+    if(m.tipo==="entrada"){ ent+=q; if(m.valor){ gasto+=Number(m.valor)||0; gastoCat[cat]=(gastoCat[cat]||0)+(Number(m.valor)||0); } }
+    if(m.tipo==="saida"){
+      if(m.motivo && m.motivo!=="uso"){ desc+=q; }
+      else{
+        sai+=q; porCat[cat]=(porCat[cat]||0)+q;
+        porProd[m.produtoId]=(porProd[m.produtoId]||0)+q;
+        var pe=(m.responsavel||"Sem nome").trim()||"Sem nome"; porPessoa[pe]=(porPessoa[pe]||0)+q;
+        if(m.setor) porSetor[m.setor]=(porSetor[m.setor]||0)+q;
+      }
+    }
+  });
+  var pp=periodo(), avulso=0;
+  gastos.forEach(function(g){ if(g.cancelado||g.data<pp.ini||g.data>pp.fim) return; avulso+=Number(g.valor)||0; });
+  var T=$("rTiles"); clear(T);
+  function tl(cls,k,v,s){ var d=el("div","tile "+cls); d.style.cursor="default"; d.appendChild(el("div","k",k)); d.appendChild(el("div","v num",v)); d.appendChild(el("div","s",s)); T.appendChild(d); }
+  tl("good","Entradas",fmtN(ent),"itens recebidos");
+  tl("bad","Saídas",fmtN(sai),"itens consumidos");
+  tl(desc?"warn":"","Vencidos e perdas",fmtN(desc),"itens descartados ou perdidos");
+  tl("","Gasto total",fmtR(gasto+avulso),"estoque "+fmtR(gasto)+" + sem estoque "+fmtR(avulso));
+  tl("","Movimentos",String(ms.length),"no período");
+
+  barras($("rCat"),CATS.map(function(c){return {l:c.nome,v:porCat[c.id]||0,cor:c.cor};}).filter(function(i){return i.v>0;}).sort(function(a,b){return b.v-a.v;}),fmtN);
+  var gb=CATS.map(function(c){return {l:c.nome,v:gastoCat[c.id]||0,cor:c.cor};});
+  gb.push({l:"Gasto sem estoque",v:avulso,cor:"var(--cat-out)"});
+  barras($("rGasto"),gb.filter(function(i){return i.v>0;}).sort(function(a,b){return b.v-a.v;}),fmtR);
+  var top=Object.keys(porProd).map(function(id){var p=prodPorId(id);return {l:p?p.nome:"(removido)",v:porProd[id],cor:p?catDe(p.categoria).cor:null};}).sort(function(a,b){return b.v-a.v;}).slice(0,10);
+  barras($("rTop"),top,fmtN);
+  var pes=Object.keys(porPessoa).map(function(n){return {l:n,v:porPessoa[n]};}).sort(function(a,b){return b.v-a.v;}).slice(0,10);
+  barras($("rPessoa"),pes,fmtN);
+  barras($("rSetor"),Object.keys(porSetor).map(function(n){return {l:n,v:porSetor[n]};}).sort(function(a,b){return b.v-a.v;}).slice(0,10),fmtN);
+  renderPrecos();
+
+  var hoje=hojeISO(), ultimo={};
+  movs.forEach(function(m){ if(m.cancelado||m.tipo==="ajuste") return; if(!ultimo[m.produtoId]||m.data>ultimo[m.produtoId]) ultimo[m.produtoId]=m.data; });
+  var par=ativos().filter(function(p){ return saldo(p)>0 && (!ultimo[p.id] || diasEntre(ultimo[p.id],hoje)>=PARADO_DIAS); });
+  var P=$("rParados"); clear(P);
+  if(!par.length) P.appendChild(el("div","empty","Nenhum item parado."));
+  par.forEach(function(p){ var r=el("div","rep-row"); var a=el("div"); a.appendChild(el("div","n",p.nome)); a.appendChild(el("div","m",ultimo[p.id]?"Último movimento em "+fmtData(ultimo[p.id]):"Nunca movimentado")); r.appendChild(a); r.appendChild(el("div","buy num",fmtN(saldo(p))+" "+p.unidade)); P.appendChild(r); });
+  var ex=ativos().filter(function(p){return situacao(p)==="over";});
+  var E=$("rExcesso"); clear(E);
+  if(!ex.length) E.appendChild(el("div","empty","Nenhum item acima do máximo."));
+  ex.forEach(function(p){ var r=el("div","rep-row"); var a=el("div"); a.appendChild(el("div","n",p.nome)); a.appendChild(el("div","m","Máximo "+fmtN(maximoEfetivo(p))+" "+p.unidade)); r.appendChild(a); var b=el("div","buy num",fmtN(saldo(p))+" "+p.unidade); b.appendChild(el("small",null,"+"+fmtN(saldo(p)-maximoEfetivo(p))+" acima")); r.appendChild(b); E.appendChild(r); });
+  renderRegistro(ms);
+}
+
+/* quem deu entrada e saída */
+function pessoasDeMov(){
+  var vistos={}, lista=[];
+  movs.forEach(function(m){ var n=(m.responsavel||"").trim(); if(!n||n==="Sistema") return; var k=norm(n); if(vistos[k]) return; vistos[k]=1; lista.push(n); });
+  return lista.sort(function(a,b){return a.localeCompare(b,"pt-BR");});
+}
+function passaFiltroLog(m){
+  if(m.tipo==="ajuste") return false;
+  var tp=$("rTipo").value, pe=$("rPes").value;
+  if(tp && m.tipo!==tp) return false;
+  if(pe && norm((m.responsavel||"").trim())!==norm(pe)) return false;
+  return true;
+}
+function horaReg(m){ if(!m.criadoEm) return ""; var d=new Date(m.criadoEm); if(isNaN(d)) return ""; return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+function detalheMov(m){
+  var x=[];
+  if(m.nota) x.push("nota "+m.nota);
+  if(m.setor) x.push("setor "+m.setor);
+  if(m.loja) x.push(m.loja);
+  if(m.validade) x.push("validade "+fmtData(m.validade));
+  if(m.motivo==="vencido") x.push("vencido ou descartado");
+  if(m.motivo==="perda") x.push("perda ou avaria");
+  if(m.obs) x.push(m.obs);
+  return x.join(" · ");
+}
+function renderRegistro(ms){
+  // opções de pessoa (mantém a escolha)
+  var sp=$("rPes"), atual=sp.value, nomes=pessoasDeMov(), ass=nomes.join("|");
+  if(sp.dataset.k!==ass || !sp.options.length){
+    clear(sp); var o0=el("option",null,"Todas as pessoas"); o0.value=""; sp.appendChild(o0);
+    nomes.forEach(function(n){ var o=el("option",null,n); o.value=n; sp.appendChild(o); });
+    sp.dataset.k=ass; sp.value=atual; if(sp.value!==atual) sp.value="";
+  }
+  // resumo por pessoa (período, sem filtro de pessoa)
+  var res={}, ordem=[];
+  ms.forEach(function(m){
+    if(m.tipo!=="entrada"&&m.tipo!=="saida") return;
+    var n=(m.responsavel||"Sem nome").trim()||"Sem nome", k=norm(n);
+    if(!res[k]){ res[k]={nome:n,e:0,s:0,ult:""}; ordem.push(k); }
+    if(m.tipo==="entrada") res[k].e++; else res[k].s++;
+    if(m.data>res[k].ult) res[k].ult=m.data;
+  });
+  var tp=$("tbPessoas").querySelector("tbody"); clear(tp);
+  if(!ordem.length){ var tr0=el("tr"),td0=el("td","full"); td0.colSpan=4; td0.appendChild(el("div","empty","Sem movimentações no período.")); tr0.appendChild(td0); tp.appendChild(tr0); }
+  ordem.map(function(k){return res[k];}).sort(function(a,b){return (b.e+b.s)-(a.e+a.s);}).forEach(function(r){
+    var tr=el("tr"); var c1=el("td","full"); c1.appendChild(el("div","prod-name",r.nome));
+    var c2=el("td","r num",String(r.e)); c2.dataset.l="Entradas";
+    var c3=el("td","r num",String(r.s)); c3.dataset.l="Saídas";
+    var c4=el("td","num",fmtData(r.ult)); c4.dataset.l="Última";
+    [c1,c2,c3,c4].forEach(function(c){tr.appendChild(c);}); tp.appendChild(tr);
+  });
+  // registro detalhado
+  var log=ms.filter(passaFiltroLog).sort(cmpMovDesc);
+  $("rLogSub").textContent=log.length+(log.length===1?" movimentação":" movimentações")+" no período"+($("rPes").value?", de "+$("rPes").value:"")+($("rTipo").value?($("rTipo").value==="entrada"?", só entradas":", só saídas"):"")+". Mostrando até 200.";
+  var tl_=$("tbLog").querySelector("tbody"); clear(tl_);
+  if(!log.length){ var tr1=el("tr"),td1=el("td","full"); td1.colSpan=6; td1.appendChild(el("div","empty","Nenhuma movimentação com esses filtros.")); tr1.appendChild(td1); tl_.appendChild(tr1); }
+  log.slice(0,200).forEach(function(m){
+    var tr=el("tr");
+    var c1=el("td","num"); c1.appendChild(document.createTextNode(fmtData(m.data))); if(horaReg(m)) c1.appendChild(el("div","prod-sub","registrado às "+horaReg(m)));
+    var c2=el("td"); c2.appendChild(el("span","tipo "+tipoCls(m.tipo),tipoNome(m.tipo)));
+    var c3=el("td","full"); c3.appendChild(el("div","prod-name",nomeProd(m.produtoId)));
+    var c4=el("td","r num",qtdTxt(m));
+    var c5=el("td",null,(m.responsavel||"—")); c5.dataset.l=m.tipo==="entrada"?"Recebeu":"Retirou";
+    var c6=el("td",null,detalheMov(m)||"—"); c6.dataset.l="Detalhes";
+    [c1,c2,c3,c4,c5,c6].forEach(function(c){tr.appendChild(c);}); tl_.appendChild(tr);
+  });
+  // validades em estoque
+  var tv=$("tbValid").querySelector("tbody"); clear(tv);
+  var linhas=[];
+  ativos().forEach(function(p){ if(!p.validade) return; lotesDe(p).forEach(function(l){ linhas.push({p:p,l:l}); }); });
+  linhas.sort(function(a,b){ if(!a.l.validade) return 1; if(!b.l.validade) return -1; return a.l.validade<b.l.validade?-1:a.l.validade>b.l.validade?1:0; });
+  if(!linhas.length){ var tr2=el("tr"),td2=el("td","full"); td2.colSpan=5; td2.appendChild(el("div","empty","Nenhum produto controla validade. Marque “Este produto tem data de validade” em Editar, na aba Estoque.")); tr2.appendChild(td2); tv.appendChild(tr2); }
+  linhas.forEach(function(x){
+    var tr=el("tr");
+    var c1=el("td","full"); c1.appendChild(el("div","prod-name",x.p.nome));
+    var c2=el("td","num",fmtData(x.l.data)); c2.dataset.l="Entrou em";
+    var c3=el("td","r num",fmtN(x.l.restante)+" "+x.p.unidade);
+    var c4=el("td","num",x.l.validade?fmtData(x.l.validade):"não informada"); c4.dataset.l="Validade";
+    var c5=el("td"); if(x.l.validade){ var s=statusValidade(x.l.validade); c5.appendChild(el("span","pill "+(s==="vencido"?"st-zero":s==="vence"?"st-low":"st-ok"),s==="ok"?"No prazo":textoPrazo(x.l.validade))); } else c5.appendChild(el("span","prod-sub","sem data"));
+    [c1,c2,c3,c4,c5].forEach(function(c){tr.appendChild(c);}); tv.appendChild(tr);
+  });
+}
+
+/* ---------- CSV ---------- */
+function csvCel(v){ v=v==null?"":String(v); if(/[";\n\r]/.test(v)) v='"'+v.replace(/"/g,'""')+'"'; return v; }
+function csvTxt(linhas){ return "﻿"+linhas.map(function(l){return l.map(csvCel).join(";");}).join("\r\n"); }
+async function baixar(nome,texto){
+  try{
+    var d=await window.claude.use("downloads");
+    if(!d){ throw new Error("sem downloads"); }
+    await d.save({filename:nome,data:new Blob([texto],{type:"text/csv;charset=utf-8"})});
+    toast("Arquivo pronto: "+nome);
+  }catch(e){
+    try{ await navigator.clipboard.writeText(texto); toast("Download indisponível aqui. O conteúdo foi copiado para colar no Excel."); }
+    catch(e2){ toast("Não foi possível baixar. Tente de novo."); }
+  }
+}
+$("btnCsvMov").addEventListener("click",function(){
+  var p=periodo();
+  var l=[["Data","Registrado às","Tipo","Produto","Categoria","Quantidade","Unidade","Valor (R$)","Responsável (quem recebeu ou retirou)","Observação","Nota","Validade","Motivo","Onde comprou","Finalidade","Empresa","Pago por","Reembolsado","Cancelado"]];
+  movs.filter(function(m){ return m.data>=p.ini&&m.data<=p.fim&&(m.tipo==="ajuste"?(!$("rTipo").value&&!$("rPes").value):passaFiltroLog(m)); }).sort(cmpMovDesc).forEach(function(m){
+    var pr=prodPorId(m.produtoId);
+    l.push([fmtData(m.data),horaReg(m),tipoNome(m.tipo),nomeProd(m.produtoId),pr?catDe(pr.categoria).nome:"",String(m.qtd).replace(".",","),pr?pr.unidade:"",m.valor?String(m.valor).replace(".",","):"",m.responsavel||"",m.obs||"",m.nota||"",m.validade?fmtData(m.validade):"",m.motivo==="vencido"?"vencido ou descartado":m.motivo==="perda"?"perda ou avaria":"",m.loja||"",m.finalidade||"",m.tipo==="entrada"&&m.valor?empCurto(m.empresa):"",m.pagoPor||"",m.pagoPor?(m.reembolsado?"sim":"não"):"",m.cancelado?"sim":""]);
+  });
+  baixar("movimentacoes_"+p.ini+"_a_"+p.fim+".csv",csvTxt(l));
+});
+$("btnCsvEst").addEventListener("click",function(){
+  var l=[["Produto","Categoria","Unidade","Saldo","Mínimo","Máximo","Situação","Comprar (sugestão)","Local","Fornecedor","Compra padrão"]];
+  ativos().sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");}).forEach(function(p){
+    var s=situacao(p);
+    l.push([p.nome,catDe(p.categoria).nome,p.unidade,String(saldo(p)).replace(".",","),String(p.minimo).replace(".",","),String(maximoEfetivo(p)).replace(".",","),SIT[s].txt,(s==="zero"||s==="low")?String(sugestao(p)).replace(".",","):"",p.local||"",p.fornecedor||"",p.compra?String(p.compra).replace(".",","):""]);
+  });
+  baixar("estoque_"+hojeISO()+".csv",csvTxt(l));
+});
+$("btnCopiarCompras").addEventListener("click",async function(){
+  var rep=ativos().filter(function(p){var s=situacao(p);return s==="zero"||s==="low";}).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");});
+  var linhas=["Lista de compras — "+fmtData(hojeISO())], SEM="Sem fornecedor definido", grupos={}, ordem=[];
+  rep.forEach(function(p){ var f=(p.fornecedor||"").trim()||SEM; if(!grupos[f]){ grupos[f]=[]; ordem.push(f); } grupos[f].push(p); });
+  ordem.sort(function(a,b){ return a===SEM?1:b===SEM?-1:a.localeCompare(b,"pt-BR"); });
+  ordem.forEach(function(f){
+    linhas.push("","["+f+"]");
+    grupos[f].forEach(function(p){ linhas.push("- "+p.nome+": "+fmtN(sugestao(p))+" "+p.unidade+" (saldo "+fmtN(saldo(p))+")"); });
+  });
+  try{ await navigator.clipboard.writeText(linhas.join("\n")); toast("Lista copiada. É só colar no e-mail ou WhatsApp."); }
+  catch(e){ toast("Não consegui copiar. Selecione a lista e copie à mão."); }
+});
+
+/* ---------- diálogo de movimento ---------- */
+function fecharDlg(d){ if(d.open) d.close(); }
+function preencherProdutos(sel,idSel){
+  clear(sel);
+  var o=el("option",null,"Escolha o produto…"); o.value=""; sel.appendChild(o);
+  CATS.forEach(function(c){
+    var it=ativos().filter(function(p){return p.categoria===c.id;}).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");});
+    if(!it.length) return;
+    var g=document.createElement("optgroup"); g.label=c.nome;
+    it.forEach(function(p){ var op=el("option",null,p.nome+" · "+p.unidade); op.value=p.id; g.appendChild(op); });
+    sel.appendChild(g);
+  });
+  sel.value=idSel||"";
+}
+function atualizarInfoMov(){
+  var info=$("mInfo"); clear(info);
+  var p=prodPorId($("mProd").value);
+  if(!p){ info.hidden=true; return; }
+  info.hidden=false;
+  info.appendChild(el("span",null,"Saldo atual: "+fmtN(saldo(p))+" "+p.unidade));
+  info.appendChild(el("span",null,"Mínimo "+fmtN(p.minimo)+" · Máximo "+fmtN(maximoEfetivo(p))));
+  if(p.validade){
+    var prox=lotesDe(p).filter(function(l){return l.validade;})[0];
+    var s=el("span",null,prox?"Retire primeiro o lote com validade "+fmtData(prox.validade)+" ("+fmtN(prox.restante)+" "+p.unidade+")":"Sem validade informada nos lotes em estoque");
+    s.style.flexBasis="100%"; info.appendChild(s);
+  }
+}
+function abrirMov(prodId,opcoes){
+  if(!podeEscrever) return;
+  if(!pronto()) return;
+  opcoes=opcoes||{};
+  atualizarSugestoes();
+  preencherProdutos($("mProd"),prodId);
+  clear($("mMotivo")); MOTIVOS.forEach(function(m){ var o=el("option",null,m.nome); o.value=m.id; $("mMotivo").appendChild(o); });
+  $("mMotivo").value=opcoes.motivo||"uso";
+  $("mQtd").value=opcoes.qtd?String(opcoes.qtd):""; $("mObs").value=""; $("mErro").textContent="";
+  $("mData").value=hojeISO(); $("mData").max=hojeISO();
+  $("mResp").value=nomeSalvo();
+  atualizarInfoMov();
+  $("dlgMov").showModal();
+  (prodId?$("mQtd"):$("mProd")).focus();
+}
+$("btnSaida").addEventListener("click",function(){ abrirMov(); });
+$("mProd").addEventListener("change",atualizarInfoMov);
+$("mCancelar").addEventListener("click",function(){ fecharDlg($("dlgMov")); });
+var salvando=false;
+$("formMov").addEventListener("submit",async function(ev){
+  ev.preventDefault();
+  if(salvando) return;
+  var p=prodPorId($("mProd").value), q=parseNum($("mQtd").value), erro=$("mErro");
+  if(!p){ erro.textContent="Escolha o produto."; return; }
+  if(!(q>0)){ erro.textContent="Digite uma quantidade maior que zero."; return; }
+  if(q>saldo(p)+1e-9){ erro.textContent="Só há "+fmtN(saldo(p))+" "+p.unidade+" em estoque. Digite uma quantidade menor ou ajuste o saldo."; return; }
+  var data=$("mData").value||hojeISO();
+  if(data>hojeISO()){ erro.textContent="A data não pode ser no futuro."; return; }
+  var resp=$("mResp").value.trim();
+  if(!resp){ erro.textContent="Informe quem retirou."; return; }
+  var motivo=$("mMotivo").value;
+  var reg={produtoId:p.id,tipo:"saida",qtd:q,data:data,responsavel:resp,obs:$("mObs").value.trim(),criadoEm:new Date().toISOString(),cancelado:false};
+  if(motivo && motivo!=="uso") reg.motivo=motivo;
+  salvando=true; $("mSalvar").disabled=true;
+  var novo=saldo(p)-q;   // calculado antes: o saldo na tela já muda ao gravar
+  try{
+    await db.collection("movimentos").doc(novoId()).set(reg);
+    salvarNome(resp);
+    fecharDlg($("dlgMov"));
+    toast("Saída registrada. "+p.nome+": "+fmtN(novo)+" "+p.unidade);
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; $("mSalvar").disabled=false; }
+});
+
+/* ---------- entrada: nota com vários itens ---------- */
+var linhaSeq=0;
+function novaLinhaItem(prodId){
+  var n=++linhaSeq, row=el("div","item-row"); row.dataset.n=n;
+  function campo(rot,cls){ var l=el("label","f"+(cls?" "+cls:"")); l.appendChild(document.createTextNode(rot)); return l; }
+  var lp=campo("Produto","prod"), sp=el("select"); sp.id="nProd"+n; sp.setAttribute("aria-label","Produto do item "+n); lp.appendChild(sp);
+  preencherProdutos(sp,prodId);
+  var lq=campo("Quantidade"), iq=el("input"); iq.type="number"; iq.id="nQtd"+n; iq.min="0"; iq.step="any"; iq.inputMode="decimal"; iq.placeholder="0"; lq.appendChild(iq);
+  var lv=campo("Valor total (R$)"), iv=el("input"); iv.type="text"; iv.id="nVal"+n; iv.inputMode="decimal"; iv.placeholder="opcional"; lv.appendChild(iv);
+  var ld=campo("Validade"), id_=el("input"); id_.type="date"; id_.id="nValid"+n; ld.appendChild(id_);
+  var rm=el("button","btn small rm","Remover"); rm.type="button"; rm.setAttribute("aria-label","Remover item "+n);
+  rm.addEventListener("click",function(){ if(document.querySelectorAll("#nItens .item-row").length>1) row.remove(); else toast("A entrada precisa ter pelo menos um item."); });
+  function mostraValidade(){ var p=prodPorId(sp.value); ld.hidden=!(p&&p.validade); }
+  var dica=el("div","val-note"); dica.style.gridColumn="1/-1"; dica.hidden=true;
+  function mostraDica(){
+    var p=prodPorId(sp.value), q=parseNum(iq.value), v=parseNum(iv.value), txt=[];
+    if(p && p.fornecedor) txt.push("Fornecedor habitual: "+p.fornecedor+".");
+    if(p){
+      var h=historicoPreco(p.id), ult=h[h.length-1];
+      if(q>0 && v>0){
+        var un=v/q, t="Fica R$ "+numBR(un)+" por "+p.unidade+".";
+        if(ult){ var d=(un-ult.unit)/ult.unit*100; t+=" Última compra: R$ "+numBR(ult.unit)+(ult.loja?" ("+ult.loja+")":"")+", "+fmtData(ult.data)+(Math.abs(d)>=1?" · "+(d>0?"+":"−")+Math.round(Math.abs(d))+"%":" · igual")+"."; }
+        txt.push(t);
+      }else if(ult) txt.push("Última compra: R$ "+numBR(ult.unit)+" por "+p.unidade+(ult.loja?" ("+ult.loja+")":"")+", "+fmtData(ult.data)+".");
+    }
+    dica.textContent=txt.join(" "); dica.hidden=!txt.length;
+  }
+  sp.addEventListener("change",function(){
+    mostraValidade(); mostraDica();
+    var p=prodPorId(sp.value); if(p && p.fornecedor && !$("nLoja").value.trim()) $("nLoja").value=p.fornecedor;
+  });
+  iq.addEventListener("input",mostraDica); iv.addEventListener("input",mostraDica);
+  mostraValidade(); mostraDica();
+  [lp,lq,lv,ld,rm,dica].forEach(function(c){ row.appendChild(c); });
+  $("nItens").appendChild(row);
+  return row;
+}
+function lerLinha(row){
+  var n=row.dataset.n;
+  return {row:row,n:n,prod:prodPorId($("nProd"+n).value),qtd:parseNum($("nQtd"+n).value),valorTxt:$("nVal"+n).value.trim(),valid:$("nValid"+n).value};
+}
+function abrirNota(prodId){
+  if(!podeEscrever||!pronto()) return;
+  atualizarSugestoes();
+  clear($("nItens")); novaLinhaItem(prodId);
+  $("nData").value=hojeISO(); $("nData").max=hojeISO();
+  $("nResp").value=nomeSalvo(); $("nLoja").value=""; $("nNota").value=""; $("nFin").value=""; $("nPagoPor").value=""; $("nEmp").value=empresaSalva(); $("nErro").textContent="";
+  $("dlgNota").showModal();
+  (prodId?document.querySelector("#nItens input[type=number]"):document.querySelector("#nItens select")).focus();
+}
+$("btnEntrada").addEventListener("click",function(){ abrirNota(); });
+$("nAdd").addEventListener("click",function(){ var r=novaLinhaItem(); r.querySelector("select").focus(); });
+$("nCancelar").addEventListener("click",function(){ fecharDlg($("dlgNota")); });
+$("formNota").addEventListener("submit",async function(ev){
+  ev.preventDefault();
+  if(salvando) return;
+  var erro=$("nErro"), data=$("nData").value||hojeISO(), resp=$("nResp").value.trim(), pagoPor=$("nPagoPor").value.trim();
+  if(data>hojeISO()){ erro.textContent="A data não pode ser no futuro."; return; }
+  if(!resp){ erro.textContent="Informe quem recebeu."; return; }
+  var linhas=[].slice.call(document.querySelectorAll("#nItens .item-row")).map(lerLinha);
+  for(var i=0;i<linhas.length;i++){
+    var L=linhas[i], rot="Item "+(i+1);
+    if(!L.prod){ erro.textContent=rot+": escolha o produto."; return; }
+    if(!(L.qtd>0)){ erro.textContent=rot+" ("+L.prod.nome+"): digite uma quantidade maior que zero."; return; }
+    L.valor=0;
+    if(L.valorTxt){ L.valor=parseNum(L.valorTxt); if(!(L.valor>=0)){ erro.textContent=rot+": valor inválido. Use algo como 88,35."; return; } }
+    if(pagoPor && !(L.valor>0)){ erro.textContent=rot+" ("+L.prod.nome+"): informe o valor para reembolsar "+pagoPor+"."; return; }
+    if(L.prod.validade && !L.valid){ erro.textContent=rot+" ("+L.prod.nome+"): informe a data de validade."; return; }
+  }
+  var notaId=novoId(), loja=$("nLoja").value.trim(), nota=$("nNota").value.trim(), fin=$("nFin").value.trim(), emp=$("nEmp").value;
+  salvando=true; $("nSalvar").disabled=true;
+  var salvos=0, antes=linhas.length;
+  try{
+    for(var j=0;j<linhas.length;j++){
+      var X=linhas[j];
+      var reg={produtoId:X.prod.id,tipo:"entrada",qtd:X.qtd,data:data,responsavel:resp,obs:"",criadoEm:new Date().toISOString(),cancelado:false,notaId:notaId,empresa:emp};
+      if(X.valor>0) reg.valor=X.valor;
+      if(X.valid) reg.validade=X.valid;
+      if(loja) reg.loja=loja;
+      if(nota) reg.nota=nota;
+      if(fin) reg.finalidade=fin;
+      if(pagoPor){ reg.pagoPor=pagoPor; reg.reembolsado=false; }
+      await db.collection("movimentos").doc(novoId()).set(reg);
+      salvos++; X.row.remove();
+    }
+    salvarNome(resp); salvarEmpresa(emp);
+    fecharDlg($("dlgNota"));
+    toast("Entrada registrada em "+fmtData(data)+": "+salvos+(salvos===1?" item.":" itens."));
+  }catch(e){
+    erro.textContent=(salvos?"Salvou "+salvos+" de "+antes+" itens. Os que faltam continuam na tela; confira em Movimentações antes de tentar de novo. ":"")+erroDb(e);
+  }
+  finally{ salvando=false; $("nSalvar").disabled=false; }
+});
+
+/* ---------- diálogo de produto ---------- */
+var editandoId=null;
+function abrirProduto(id){
+  if(!podeEscrever) return;
+  editandoId=id||null;
+  var p=id?prodPorId(id):null;
+  clear($("pCat")); CATS.forEach(function(c){ var o=el("option",null,c.nome); o.value=c.id; $("pCat").appendChild(o); });
+  clear($("pUn")); UNIDADES.forEach(function(u){ var o=el("option",null,u); o.value=u; $("pUn").appendChild(o); });
+  $("pTitulo").textContent=p?"Editar produto":"Novo produto";
+  $("pNome").value=p?p.nome:""; $("pCat").value=p?p.categoria:"escritorio"; $("pUn").value=p?p.unidade:"un";
+  $("pMin").value=p?p.minimo:""; $("pMax").value=p&&p.maximo?p.maximo:""; $("pLocal").value=p&&p.local?p.local:"";
+  $("pCompra").value=p&&p.compra?p.compra:""; $("pPrev").value=p&&p.previsto?p.previsto:""; $("pForn").value=p&&p.fornecedor?p.fornecedor:""; $("pObs").value=p&&p.obs?p.obs:"";
+  $("pValid").checked=!!(p&&p.validade); $("pIni").value="0"; $("pIniVal").value=""; $("pIniL").hidden=!!p; mostrarValidSaldo();
+  $("pArquivar").hidden=!p; $("pAjustar").hidden=!p; $("pErro").textContent="";
+  $("dlgProd").showModal(); $("pNome").focus();
+}
+function mostrarValidSaldo(){
+  var v=$("pValid").checked;
+  $("pIniValW").hidden=!v;
+  $("pIniW").hidden=!!editandoId && !v;
+  $("pIniValT").textContent = editandoId ? "Validade do saldo atual (só para lotes sem data)" : "Validade desse saldo";
+}
+$("pValid").addEventListener("change",mostrarValidSaldo);
+$("btnNovoProduto").addEventListener("click",function(){ abrirProduto(null); });
+$("pCancelar").addEventListener("click",function(){ fecharDlg($("dlgProd")); });
+$("formProd").addEventListener("submit",async function(ev){
+  ev.preventDefault();
+  if(salvando) return;
+  var nome=$("pNome").value.trim(), min=parseNum($("pMin").value), max=parseNum($("pMax").value), ini=parseNum($("pIni").value), erro=$("pErro");
+  if(!nome){ erro.textContent="Digite o nome do produto."; return; }
+  if(!(min>=0)){ erro.textContent="Informe o estoque mínimo (pode ser 0)."; return; }
+  if(isNaN(max)) max=0;
+  if(max>0 && max<min){ erro.textContent="O máximo precisa ser maior ou igual ao mínimo."; return; }
+  var dup=produtos.some(function(p){ return p.ativo!==false && p.id!==editandoId && norm(p.nome)===norm(nome); });
+  if(dup){ erro.textContent="Já existe um produto com esse nome."; return; }
+  var compra=parseNum($("pCompra").value); if(!(compra>0)) compra=0;
+  var previsto=parseNum($("pPrev").value); if(!(previsto>0)) previsto=0;
+  var dados={nome:nome,categoria:$("pCat").value,unidade:$("pUn").value,minimo:min,maximo:max>0?max:0,local:$("pLocal").value.trim(),ativo:true,validade:$("pValid").checked,compra:compra,previsto:previsto,fornecedor:$("pForn").value.trim(),obs:$("pObs").value.trim()};
+  salvando=true;
+  try{
+    if(editandoId){
+      await db.collection("produtos").doc(editandoId).update(dados);
+      if(dados.validade && $("pIniVal").value){
+        // datar os lotes que ainda não têm validade (por exemplo, o saldo inicial)
+        var sem=movs.filter(function(m){ return m.produtoId===editandoId && !m.cancelado && !m.validade && (m.tipo==="entrada"||m.tipo==="ajuste") && Number(m.qtd)>0; });
+        for(var si=0;si<sem.length;si++){ await db.collection("movimentos").doc(sem[si].id).update({validade:$("pIniVal").value}); }
+      }
+      toast("Produto atualizado.");
+    }else{
+      var id=novoId();
+      dados.criadoEm=new Date().toISOString();
+      await db.collection("produtos").doc(id).set(dados);
+      if(ini>0){
+        var movIni={produtoId:id,tipo:"ajuste",qtd:ini,data:hojeISO(),responsavel:nomeSalvo()||"Sistema",obs:"Saldo inicial",criadoEm:new Date().toISOString(),cancelado:false};
+        if(dados.validade && $("pIniVal").value) movIni.validade=$("pIniVal").value;
+        await db.collection("movimentos").doc(novoId()).set(movIni);
+      }
+      toast("Produto cadastrado.");
+    }
+    fecharDlg($("dlgProd"));
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; }
+});
+$("pAjustar").addEventListener("click",function(){ var id=editandoId; fecharDlg($("dlgProd")); abrirAjuste(id); });
+$("pArquivar").addEventListener("click",function(){
+  var p=prodPorId(editandoId); if(!p) return;
+  fecharDlg($("dlgProd"));
+  confirmar("Desativar produto","“"+p.nome+"” sai das listas e dos relatórios de estoque. O histórico de movimentações continua guardado.","Desativar",async function(){
+    try{ await db.collection("produtos").doc(p.id).update({ativo:false}); toast("Produto desativado."); }catch(e){ toast(erroDb(e)); }
+  });
+});
+
+/* ---------- ajuste (contagem) ---------- */
+var ajusteId=null;
+function abrirAjuste(id){
+  if(!podeEscrever) return;
+  var p=prodPorId(id); if(!p) return; ajusteId=id;
+  atualizarSugestoes();
+  $("aTitulo").textContent="Ajustar saldo: "+p.nome;
+  $("aInfo").textContent="Saldo no sistema: "+fmtN(saldo(p))+" "+p.unidade+". Conte o que está no armário e digite abaixo. O sistema registra a diferença.";
+  $("aQtd").value=""; $("aMotivo").value=""; $("aResp").value=nomeSalvo(); $("aErro").textContent="";
+  $("dlgAjuste").showModal(); $("aQtd").focus();
+}
+$("aCancelar").addEventListener("click",function(){ fecharDlg($("dlgAjuste")); });
+$("formAjuste").addEventListener("submit",async function(ev){
+  ev.preventDefault();
+  if(salvando) return;
+  var p=prodPorId(ajusteId), q=parseNum($("aQtd").value), erro=$("aErro");
+  if(!p) return;
+  if(!(q>=0)){ erro.textContent="Digite a quantidade contada (pode ser 0)."; return; }
+  var resp=$("aResp").value.trim(); if(!resp){ erro.textContent="Informe quem contou."; return; }
+  var dif=Math.round((q-saldo(p))*1000)/1000;
+  if(dif===0){ fecharDlg($("dlgAjuste")); toast("O saldo já estava correto."); return; }
+  salvando=true;
+  try{
+    await db.collection("movimentos").doc(novoId()).set({produtoId:p.id,tipo:"ajuste",qtd:dif,data:hojeISO(),responsavel:resp,obs:"Contagem: "+($("aMotivo").value.trim()||"ajuste de saldo")+" (era "+fmtN(saldo(p))+")",criadoEm:new Date().toISOString(),cancelado:false});
+    salvarNome(resp); fecharDlg($("dlgAjuste")); toast("Saldo ajustado para "+fmtN(q)+" "+p.unidade+".");
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; }
+});
+
+/* ---------- cancelar movimento ---------- */
+function cancelarMov(m){
+  var p=prodPorId(m.produtoId);
+  // cancelar uma entrada pode deixar o saldo negativo
+  var efeito = m.tipo==="saida" ? -(Number(m.qtd)||0) : (Number(m.qtd)||0);
+  if(p && saldo(p)-efeito < -1e-9){
+    toast("Não dá para cancelar: o saldo ficaria negativo. Cancele primeiro as saídas posteriores ou faça um ajuste.");
+    return;
+  }
+  confirmar("Cancelar lançamento",tipoNome(m.tipo)+": "+qtdTxt(m)+" em "+fmtData(m.data)+" ("+nomeProd(m.produtoId)+"). Ele fica no histórico, riscado, e deixa de contar no saldo.","Cancelar lançamento",async function(){
+    try{ await db.collection("movimentos").doc(m.id).update({cancelado:true,canceladoEm:new Date().toISOString()}); toast("Lançamento cancelado."); }catch(e){ toast(erroDb(e)); }
+  });
+}
+
+/* ---------- confirmar ---------- */
+var confFn=null;
+function confirmar(titulo,texto,rotulo,fn){
+  $("cTitulo").textContent=titulo; $("cTexto").textContent=texto; $("cSim").textContent=rotulo; confFn=fn;
+  $("dlgConf").showModal();
+}
+$("cNao").addEventListener("click",function(){ confFn=null; fecharDlg($("dlgConf")); });
+$("formConf").addEventListener("submit",function(ev){ ev.preventDefault(); var f=confFn; confFn=null; fecharDlg($("dlgConf")); if(f) f(); });
+
+/* ---------- reembolsos ---------- */
+function linhasReemb(){
+  var out=[];
+  movs.forEach(function(m){
+    if(m.cancelado||m.tipo!=="entrada"||!m.pagoPor||!(Number(m.valor)>0)) return;
+    var p=prodPorId(m.produtoId);
+    out.push({src:"movimentos",id:m.id,data:m.data,item:(p?p.nome:"Produto removido")+", "+fmtN(m.qtd)+" "+(p?p.unidade:""),loja:m.loja||"",fin:m.finalidade||"",emp:m.empresa||"filadelfia",valor:Number(m.valor),pessoa:m.pagoPor,pago:!!m.reembolsado,pagoEm:m.reembolsadoEm||"",avulso:false});
+  });
+  gastos.forEach(function(g){
+    if(g.cancelado||!g.pagoPor||!(Number(g.valor)>0)) return;
+    out.push({src:"gastos",id:g.id,data:g.data,item:g.descricao||"Gasto",loja:g.loja||"",fin:g.finalidade||"",emp:g.empresa||"filadelfia",valor:Number(g.valor),pessoa:g.pagoPor,pago:!!g.reembolsado,pagoEm:g.reembolsadoEm||"",avulso:true});
+  });
+  return out;
+}
+function parteEmpresa(l){
+  if(l.emp==="fmaa") return {fila:0,fmaa:l.valor};
+  if(l.emp==="ambas") return {fila:l.valor/2,fmaa:l.valor/2};
+  return {fila:l.valor,fmaa:0};
+}
+function somaPartes(ls){ var r={fila:0,fmaa:0,total:0}; ls.forEach(function(l){ var p=parteEmpresa(l); r.fila+=p.fila; r.fmaa+=p.fmaa; r.total+=l.valor; }); return r; }
+function numBR(n){ return (Math.round(n*100)/100).toFixed(2).replace(".",","); }
+
+function reembFiltrado(){
+  var fin=$("rbFin").value, st=$("rbSt").value;
+  var base=linhasReemb().filter(function(l){
+    if(fin==="__sem") return !l.fin;
+    if(fin) return l.fin===fin;
+    return true;
+  });
+  var mostrar=base.filter(function(l){ return st==="todos" || (st==="pend"?!l.pago:l.pago); });
+  return {base:base,mostrar:mostrar};
+}
+function agruparPessoas(ls){
+  var mapa={}, ordem=[];
+  ls.forEach(function(l){
+    var k=norm(l.pessoa).trim();
+    if(!mapa[k]){ mapa[k]={nome:l.pessoa.trim(),linhas:[]}; ordem.push(k); }
+    mapa[k].linhas.push(l);
+  });
+  var arr=ordem.map(function(k){return mapa[k];});
+  arr.forEach(function(g){ g.linhas.sort(function(a,b){ return a.data<b.data?-1:a.data>b.data?1:0; }); g.pend=g.linhas.filter(function(l){return !l.pago;}); g.totPend=g.pend.reduce(function(s,l){return s+l.valor;},0); g.totPago=g.linhas.filter(function(l){return l.pago;}).reduce(function(s,l){return s+l.valor;},0); });
+  arr.sort(function(a,b){ return b.totPend-a.totPend || a.nome.localeCompare(b.nome,"pt-BR"); });
+  return arr;
+}
+function montarFinSel(){
+  var sel=$("rbFin"), atual=sel.value, set={};
+  linhasReemb().forEach(function(l){ if(l.fin) set[l.fin]=1; });
+  var chaves=Object.keys(set).sort(function(a,b){return a.localeCompare(b,"pt-BR");});
+  var assinatura=chaves.join("|");
+  if(sel.dataset.k===assinatura && sel.options.length) return;
+  clear(sel);
+  [["","Todas"]].concat(chaves.map(function(f){return [f,f];})).concat([["__sem","Sem finalidade"]]).forEach(function(o){ var op=el("option",null,o[1]); op.value=o[0]; sel.appendChild(op); });
+  sel.dataset.k=assinatura;
+  sel.value=atual; if(sel.value!==atual) sel.value="";
+}
+function renderReembolsos(){
+  montarFinSel();
+  var r=reembFiltrado(), pend=r.base.filter(function(l){return !l.pago;}), sp=somaPartes(pend);
+  var T=$("rbTiles"); clear(T);
+  function tl(cls,k,v,s){ var d=el("div","tile "+cls); d.style.cursor="default"; d.appendChild(el("div","k",k)); d.appendChild(el("div","v num",v)); d.appendChild(el("div","s",s)); T.appendChild(d); }
+  var pessoasPend=agruparPessoas(pend).length;
+  tl(sp.total>0?"warn":"good","A reembolsar",fmtR(sp.total),pessoasPend?pessoasPend+(pessoasPend===1?" pessoa aguardando":" pessoas aguardando"):"ninguém aguardando");
+  tl("","Parte da Filadélfia",fmtR(sp.fila),"inclui metade das compras divididas");
+  tl("","Parte da Fmaa",fmtR(sp.fmaa),"inclui metade das compras divididas");
+  var L=$("rbLista"); clear(L);
+  var grupos=agruparPessoas(r.mostrar);
+  $("btnCopiarReemb").hidden=$("btnCsvReemb").hidden=!grupos.length;
+  if(!grupos.length){
+    var e=el("div","card empty"); e.appendChild(el("strong",null,$("rbSt").value==="pend"?"Nada a reembolsar.":"Nenhum lançamento nesse filtro."));
+    e.appendChild(document.createTextNode(" Para entrar aqui, preencha “Quem pagou” numa entrada ou use “Gasto sem estoque”."));
+    L.appendChild(e); return;
+  }
+  grupos.forEach(function(g){
+    var card=el("div","card person");
+    var head=el("div","person-head"); head.appendChild(el("h2",null,g.nome));
+    var dir=el("div"); dir.style.cssText="display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+    var tot=el("div","person-total num");
+    if(g.totPend>0){ tot.appendChild(document.createTextNode(fmtR(g.totPend))); tot.appendChild(el("small",null,"a reembolsar")); }
+    else { tot.appendChild(document.createTextNode(fmtR(g.totPago))); tot.appendChild(el("small",null,"reembolsado")); }
+    dir.appendChild(tot);
+    if(g.pend.length && podeEscrever){
+      var bt=el("button","btn small primary","Marcar tudo como reembolsado"); bt.type="button";
+      bt.addEventListener("click",function(){ marcarVarios(g); });
+      dir.appendChild(bt);
+    }
+    head.appendChild(dir); card.appendChild(head);
+    var tw=el("div","table-wrap"); tw.style.boxShadow="none";
+    var tb=el("table","stack"); var th=el("thead"), htr=el("tr");
+    ["Data","Item","Onde comprou","Finalidade","Empresa","Valor",""].forEach(function(h,i){ var c=el("th",i===5?"r":null,h); htr.appendChild(c); });
+    th.appendChild(htr); tb.appendChild(th);
+    var body=el("tbody");
+    g.linhas.forEach(function(l){
+      var tr=el("tr");
+      var c1=el("td","num",fmtData(l.data)); c1.dataset.l="Data";
+      var c2=el("td","full"); c2.appendChild(el("div","prod-name",l.item)); if(l.avulso) c2.appendChild(el("div","prod-sub","Gasto sem estoque"));
+      var c3=el("td",null,l.loja||"—"); c3.dataset.l="Local";
+      var c4=el("td",null,l.fin||"—"); c4.dataset.l="Finalidade";
+      var c5=el("td",null,empCurto(l.emp)); c5.dataset.l="Empresa";
+      var c6=el("td","r num",fmtR(l.valor));
+      var c7=el("td","full"); var ac=el("div","row-actions");
+      if(l.pago){
+        ac.appendChild(el("span","pill paid","Reembolsado"+(l.pagoEm?" em "+fmtData(l.pagoEm):"")));
+        if(podeEscrever){ var u=el("button","btn small","Desfazer"); u.type="button"; u.addEventListener("click",function(){ marcarUm(l,false); }); ac.appendChild(u); }
+      }else if(podeEscrever){
+        var b=el("button","btn small","Marcar como reembolsado"); b.type="button"; b.addEventListener("click",function(){ marcarUm(l,true); }); ac.appendChild(b);
+      }
+      if(l.avulso && podeEscrever){ var x=el("button","btn small","Cancelar"); x.type="button"; x.addEventListener("click",function(){ cancelarGasto(l); }); ac.appendChild(x); }
+      c7.appendChild(ac);
+      [c1,c2,c3,c4,c5,c6,c7].forEach(function(c){ tr.appendChild(c); });
+      body.appendChild(tr);
+    });
+    tb.appendChild(body); tw.appendChild(tb); card.appendChild(tw); L.appendChild(card);
+  });
+}
+async function marcarUm(l,valor){
+  try{
+    await db.collection(l.src).doc(l.id).update({reembolsado:valor,reembolsadoEm:valor?hojeISO():""});
+    toast(valor?"Marcado como reembolsado.":"Reembolso desfeito.");
+  }catch(e){ toast(erroDb(e)); }
+}
+function marcarVarios(g){
+  var n=g.pend.length;
+  confirmar("Marcar como reembolsado","Marcar "+n+(n===1?" lançamento":" lançamentos")+" de "+g.nome+", somando "+fmtR(g.totPend)+", como reembolsados? Faça isso depois de pagar a pessoa. Dá para desfazer um a um.","Marcar como reembolsado",async function(){
+    try{
+      for(var i=0;i<g.pend.length;i++){ var l=g.pend[i]; await db.collection(l.src).doc(l.id).update({reembolsado:true,reembolsadoEm:hojeISO()}); }
+      toast("Reembolso de "+g.nome+" registrado.");
+    }catch(e){ toast(erroDb(e)); }
+  });
+}
+function cancelarGasto(l){
+  confirmar("Cancelar gasto","“"+l.item+"”, "+fmtR(l.valor)+" de "+l.pessoa+". Ele deixa de aparecer nos reembolsos e nos relatórios.","Cancelar gasto",async function(){
+    try{ await db.collection("gastos").doc(l.id).update({cancelado:true,canceladoEm:new Date().toISOString()}); toast("Gasto cancelado."); }catch(e){ toast(erroDb(e)); }
+  });
+}
+$("rbFin").addEventListener("input",renderReembolsos);
+$("rbSt").addEventListener("input",renderReembolsos);
+$("btnCopiarReemb").addEventListener("click",async function(){
+  var r=reembFiltrado(), grupos=agruparPessoas(r.mostrar), out=[];
+  grupos.forEach(function(g){
+    out.push(g.nome);
+    out.push(["Item","Valor","Local","Finalidade","Empresa"].join("\t"));
+    g.linhas.forEach(function(l){ out.push([l.item,numBR(l.valor),l.loja,l.fin,empCurto(l.emp)].join("\t")); });
+    out.push(["Total",numBR(g.linhas.reduce(function(s,l){return s+l.valor;},0))].join("\t"));
+    out.push("");
+  });
+  var sp=somaPartes(r.mostrar);
+  out.push(["Total geral",numBR(sp.total)].join("\t"));
+  out.push(["Parte Filadélfia",numBR(sp.fila)].join("\t"));
+  out.push(["Parte Fmaa",numBR(sp.fmaa)].join("\t"));
+  try{ await navigator.clipboard.writeText(out.join("\n")); toast("Copiado. Cole na planilha de gastos."); }
+  catch(e){ toast("Não consegui copiar. Use o botão de baixar CSV."); }
+});
+$("btnCsvReemb").addEventListener("click",function(){
+  var r=reembFiltrado(), l=[["Quem pagou","Data","Item","Valor (R$)","Onde comprou","Finalidade","Empresa","Parte Filadélfia","Parte Fmaa","Reembolsado","Reembolsado em"]];
+  agruparPessoas(r.mostrar).forEach(function(g){ g.linhas.forEach(function(x){ var p=parteEmpresa(x); l.push([g.nome,fmtData(x.data),x.item,numBR(x.valor),x.loja,x.fin,empCurto(x.emp),numBR(p.fila),numBR(p.fmaa),x.pago?"sim":"não",x.pagoEm?fmtData(x.pagoEm):""]); }); });
+  baixar("reembolsos_"+hojeISO()+".csv",csvTxt(l));
+});
+
+/* gasto sem estoque */
+function abrirGasto(){
+  if(!podeEscrever||!pronto()) return;
+  atualizarSugestoes();
+  $("gDesc").value=""; $("gValor").value=""; $("gData").value=hojeISO(); $("gData").max=hojeISO();
+  $("gPessoa").value=nomeSalvo(); $("gEmp").value=empresaSalva(); $("gLoja").value=""; $("gFin").value=""; $("gErro").textContent="";
+  $("dlgGasto").showModal(); $("gDesc").focus();
+}
+$("btnGasto").addEventListener("click",abrirGasto);
+$("gCancelar").addEventListener("click",function(){ fecharDlg($("dlgGasto")); });
+$("formGasto").addEventListener("submit",async function(ev){
+  ev.preventDefault();
+  if(salvando) return;
+  var desc=$("gDesc").value.trim(), valor=parseNum($("gValor").value), pessoa=$("gPessoa").value.trim(), data=$("gData").value||hojeISO(), erro=$("gErro");
+  if(!desc){ erro.textContent="Diga o que foi o gasto."; return; }
+  if(!(valor>0)){ erro.textContent="Informe o valor, por exemplo 11,95."; return; }
+  if(!pessoa){ erro.textContent="Informe quem pagou, para saber a quem reembolsar."; return; }
+  if(data>hojeISO()){ erro.textContent="A data não pode ser no futuro."; return; }
+  var reg={descricao:desc,valor:valor,data:data,pagoPor:pessoa,empresa:$("gEmp").value,reembolsado:false,cancelado:false,criadoEm:new Date().toISOString()};
+  var loja=$("gLoja").value.trim(), fin=$("gFin").value.trim();
+  if(loja) reg.loja=loja; if(fin) reg.finalidade=fin;
+  salvando=true;
+  try{
+    await db.collection("gastos").doc(novoId()).set(reg);
+    salvarNome(pessoa); salvarEmpresa($("gEmp").value);
+    fecharDlg($("dlgGasto")); toast("Gasto registrado: "+fmtR(valor)+" para reembolsar "+pessoa+".");
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; }
+});
+
+/* sugestões dos campos de texto */
+function atualizarSugestoes(){
+  function enche(id,valores){ var dl=$(id); clear(dl); var vistos={}; valores.forEach(function(v){ v=(v||"").trim(); if(!v||v==="Sistema") return; var k=norm(v); if(vistos[k]) return; vistos[k]=1; var o=document.createElement("option"); o.value=v; dl.appendChild(o); }); }
+  var pess=[], lojas=[], fins=[], forns=[], setores=[];
+  movs.forEach(function(m){ pess.push(m.responsavel,m.pagoPor); lojas.push(m.loja); fins.push(m.finalidade); setores.push(m.setor); });
+  gastos.forEach(function(g){ pess.push(g.pagoPor); lojas.push(g.loja); fins.push(g.finalidade); });
+  produtos.forEach(function(p){ forns.push(p.fornecedor); lojas.push(p.fornecedor); });
+  requisicoes.forEach(function(r){ pess.push(r.solicitante,r.decididoPor); setores.push(r.setor); });
+  enche("listaPessoas",pess); enche("listaLojas",lojas); enche("listaFin",fins); enche("listaForn",forns); enche("listaSetores",setores);
+}
+
+/* ---------- preços e fornecedores ---------- */
+function historicoPreco(prodId){
+  return movs.filter(function(m){ return !m.cancelado && m.tipo==="entrada" && m.produtoId===prodId && m.valor>0 && m.qtd>0; })
+    .map(function(m){ return {data:m.data,loja:(m.loja||"").trim(),unit:m.valor/m.qtd,qtd:m.qtd,valor:m.valor,criadoEm:m.criadoEm||""}; })
+    .sort(function(a,b){ return a.data<b.data?-1:a.data>b.data?1:(a.criadoEm<b.criadoEm?-1:1); });
+}
+function fmtVar(a,b){
+  if(!(b>0)) return a>0?"novo":"—";
+  var d=(a-b)/b*100; if(Math.abs(d)<0.5) return "igual";
+  return (d>0?"+":"−")+Math.round(Math.abs(d))+"%";
+}
+function lojaMaisBarata(h){
+  var por={}; h.forEach(function(x){ if(!x.loja) return; (por[x.loja]=por[x.loja]||[]).push(x.unit); });
+  var nomes=Object.keys(por); if(nomes.length<2) return null;
+  var melhor=null; nomes.forEach(function(n){ var m=por[n].reduce(function(s,v){return s+v;},0)/por[n].length; if(!melhor||m<melhor.m) melhor={n:n,m:m}; });
+  return melhor;
+}
+function renderPrecos(){
+  var tb=$("tbPreco").querySelector("tbody"); clear(tb);
+  var ids=produtos.filter(function(p){ return historicoPreco(p.id).length; }).map(function(p){return p.id;});
+  var linhas=ids.map(function(id){ var h=historicoPreco(id), u=h[h.length-1], a=h.length>1?h[h.length-2]:null; return {p:prodPorId(id),h:h,u:u,a:a,v:a?(u.unit-a.unit)/a.unit:0}; })
+    .sort(function(x,y){ return Math.abs(y.v)-Math.abs(x.v) || x.p.nome.localeCompare(y.p.nome,"pt-BR"); });
+  if(!linhas.length){ var tr0=el("tr"),td0=el("td","full"); td0.colSpan=6; td0.appendChild(el("div","empty","Ainda não há entradas com valor. Informe o valor nas entradas para acompanhar os preços.")); tr0.appendChild(td0); tb.appendChild(tr0); }
+  linhas.forEach(function(x){
+    var tr=el("tr"), c1=el("td","full"); c1.appendChild(el("div","prod-name",x.p.nome));
+    var c2=el("td",null,fmtData(x.u.data)+(x.u.loja?" · "+x.u.loja:"")); c2.dataset.l="Última compra";
+    var c3=el("td","r num","R$ "+numBR(x.u.unit)+" / "+x.p.unidade); c3.dataset.l="Atual";
+    var c4=el("td","r num",x.a?"R$ "+numBR(x.a.unit):"—"); c4.dataset.l="Anterior";
+    var c5=el("td","r num",x.a?fmtVar(x.u.unit,x.a.unit):"—"); c5.dataset.l="Variação";
+    if(x.a && x.v>0.005) c5.className+=" var-up"; else if(x.a && x.v<-0.005) c5.className+=" var-down";
+    var mb=lojaMaisBarata(x.h), c6=el("td",null,mb?mb.n+" (R$ "+numBR(mb.m)+")":"—"); c6.dataset.l="Mais barato";
+    [c1,c2,c3,c4,c5,c6].forEach(function(c){tr.appendChild(c);}); tb.appendChild(tr);
+  });
+  var sel=$("rPrecoProd"), atual=sel.value, chave=ids.join("|");
+  if(sel.dataset.k!==chave){
+    clear(sel); var o0=el("option",null,"Escolha um produto…"); o0.value=""; sel.appendChild(o0);
+    ids.map(prodPorId).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");}).forEach(function(p){ var o=el("option",null,p.nome); o.value=p.id; sel.appendChild(o); });
+    sel.dataset.k=chave; sel.value=atual; if(sel.value!==atual) sel.value="";
+  }
+  var H=$("rPrecoHist"); clear(H);
+  if(sel.value){
+    historicoPreco(sel.value).slice().reverse().forEach(function(x){
+      var r=el("div","rep-row"), a=el("div"); a.appendChild(el("div","n",fmtData(x.data)+(x.loja?" · "+x.loja:"")));
+      a.appendChild(el("div","m",fmtN(x.qtd)+" "+(prodPorId(sel.value)||{}).unidade+" por "+fmtR(x.valor)));
+      r.appendChild(a); r.appendChild(el("div","buy num","R$ "+numBR(x.unit))); H.appendChild(r);
+    });
+  }
+}
+
+/* ---------- consumo previsto x real ---------- */
+var PREV_ST={acima:["Saiu a mais","st-zero"],acabou:["Acabou antes do fim do mês","st-zero"],ritmo:["No ritmo de passar","st-low"],ok:["Dentro do previsto","st-ok"]};
+var PREV_ORD={acima:0,acabou:1,ritmo:2,ok:3};
+function diasDoMes(mes){ var p=mes.split("-"); return new Date(+p[0],+p[1],0).getDate(); }
+/* consumo real = saídas registradas + diferença achada em contagem ou ajuste negativo (saída sem registro) */
+function consumoRealMes(p,mes){
+  var reg=0, aj=0;
+  movs.forEach(function(m){
+    if(m.cancelado||m.produtoId!==p.id||m.data.slice(0,7)!==mes) return;
+    var q=Number(m.qtd)||0;
+    if(m.tipo==="saida" && (!m.motivo||m.motivo==="uso")) reg+=q;
+    else if(m.tipo==="ajuste" && m.obs!=="Saldo inicial") aj+=q;
+  });
+  var nao=Math.max(0,-aj);
+  return {reg:reg,nao:nao,total:reg+nao};
+}
+function linhasPrevisao(mes){
+  var hoje=hojeISO(), atual=hoje.slice(0,7)===mes, dm=diasDoMes(mes), dec=atual?+hoje.slice(8,10):dm, out=[];
+  ativos().forEach(function(p){
+    var prev=Number(p.previsto)||0; if(!(prev>0)) return;
+    var c=consumoRealMes(p,mes), proj=c.total;
+    if(atual && dec>=7) proj=c.total/dec*dm;
+    var st="ok";
+    if(c.total>prev+1e-9) st="acima";
+    else if(atual && dec<dm && saldo(p)<=0) st="acabou";
+    else if(atual && dec>=7 && proj>prev*1.1+1e-9) st="ritmo";
+    out.push({p:p,prev:prev,reg:c.reg,nao:c.nao,total:c.total,proj:proj,st:st});
+  });
+  out.sort(function(a,b){ return PREV_ORD[a.st]-PREV_ORD[b.st] || a.p.nome.localeCompare(b.p.nome,"pt-BR"); });
+  return out;
+}
+function descPrev(l){
+  var t="Previsto "+fmtN(l.prev)+" · saiu "+fmtN(l.total)+(l.total>l.prev+1e-9?" (+"+fmtN(l.total-l.prev)+")":"");
+  if(l.nao>0) t+=" · "+fmtN(l.nao)+" sem registro de saída (apurado na contagem)";
+  return t;
+}
+function renderPrevBalanco(mes){
+  var tb=$("tbPrev").querySelector("tbody"); clear(tb);
+  var L=linhasPrevisao(mes), atual=hojeISO().slice(0,7)===mes;
+  $("prevSub").textContent="Previsto é o que você definiu em Editar produto. “Sem registro” é o que sumiu do armário sem ninguém lançar a saída: aparece quando você faz a contagem (inventário) ou um ajuste."+(atual?" A projeção usa o ritmo do mês até hoje.":"");
+  if(!L.length){ var tr0=el("tr"),td0=el("td","full"); td0.colSpan=6; td0.appendChild(el("div","empty","Nenhum produto com consumo previsto. Em Editar (aba Estoque), preencha “Consumo previsto por mês”.")); tr0.appendChild(td0); tb.appendChild(tr0); return; }
+  L.forEach(function(l){
+    var tr=el("tr"), c1=el("td","full"); c1.appendChild(el("div","prod-name",l.p.nome)); c1.appendChild(el("div","prod-sub",catDe(l.p.categoria).nome+" · "+l.p.unidade));
+    var c2=el("td","r num",fmtN(l.prev)); c2.dataset.l="Previsto";
+    var c3=el("td","r num",fmtN(l.total)); c3.dataset.l="Saiu"; if(l.st==="acima") c3.className+=" var-up";
+    var c4=el("td","r num",l.nao>0?fmtN(l.nao):"—"); c4.dataset.l="Sem registro";
+    var c5=el("td","r num",fmtN(l.proj)); c5.dataset.l="Projeção";
+    var c6=el("td"); c6.appendChild(el("span","pill "+PREV_ST[l.st][1],PREV_ST[l.st][0]));
+    [c1,c2,c3,c4,c5,c6].forEach(function(c){tr.appendChild(c);}); tb.appendChild(tr);
+  });
+}
+
+/* ---------- orçamento mensal ---------- */
+function limitesOrc(){ var o=config.orcamento; return (o&&o.limites)||{}; }
+function gastoMes(mes){
+  var r={porCat:{},avulso:0,total:0};
+  movs.forEach(function(m){
+    if(m.cancelado||m.tipo!=="entrada"||!m.valor||m.data.slice(0,7)!==mes) return;
+    var p=prodPorId(m.produtoId), c=p?p.categoria:"outros", v=Number(m.valor)||0;
+    r.porCat[c]=(r.porCat[c]||0)+v; r.total+=v;
+  });
+  gastos.forEach(function(g){ if(g.cancelado||g.data.slice(0,7)!==mes) return; var v=Number(g.valor)||0; r.avulso+=v; r.total+=v; });
+  return r;
+}
+var LIM_AVISO=0.8;
+function renderOrcamento(){
+  var L=limitesOrc(), mes=hojeISO().slice(0,7), g=gastoMes(mes), B=$("orcBars"); clear(B);
+  var linhas=[], alertas=[];
+  CATS.forEach(function(c){ if(L[c.id]>0) linhas.push({l:c.nome,g:g.porCat[c.id]||0,lim:L[c.id]}); });
+  if(L.total>0) linhas.push({l:"Total do mês",g:g.total,lim:L.total});
+  $("orcSub").textContent="Compras de "+nomeMes(mes)+": "+fmtR(g.total)+(g.avulso?" (inclui "+fmtR(g.avulso)+" sem estoque)":"")+".";
+  if(!linhas.length) B.appendChild(el("div","empty","Nenhum limite definido ainda. Clique em Definir orçamento."));
+  linhas.forEach(function(x){
+    var pct=x.g/x.lim, cor=pct>1?"var(--bad)":pct>=LIM_AVISO?"var(--warn)":"var(--good)";
+    var r=el("div","bar-row"); r.appendChild(el("div","lbl",x.l));
+    var t=el("div","track"), s=el("span"); s.style.width=Math.min(100,Math.max(2,pct*100))+"%"; s.style.setProperty("--bar",cor); t.appendChild(s); r.appendChild(t);
+    r.appendChild(el("div","val num",fmtR(x.g)+" de "+fmtR(x.lim)+" ("+Math.round(pct*100)+"%)"));
+    B.appendChild(r);
+    if(pct>1) alertas.push(x.l+" passou do limite"); else if(pct>=LIM_AVISO) alertas.push(x.l+" já usou "+Math.round(pct*100)+"%");
+  });
+  if(alertas.length){ var a=el("div","val-note","Atenção: "+alertas.join("; ")+"."); a.style.cssText="margin-top:8px;color:var(--warn);font-weight:600"; B.appendChild(a); }
+  $("btnOrc").disabled=!podeEscrever;
+}
+function abrirOrc(){
+  if(!podeEscrever) return;
+  var C=$("orcCampos"); clear(C); var L=limitesOrc();
+  CATS.concat([{id:"total",nome:"Total do mês (inclui gastos sem estoque)"}]).forEach(function(c){
+    var lab=el("label","f"); lab.appendChild(document.createTextNode(c.nome+" (R$)"));
+    var i=el("input"); i.type="text"; i.id="oc_"+c.id; i.inputMode="decimal"; i.placeholder="sem limite"; i.value=L[c.id]>0?String(L[c.id]).replace(".",","):"";
+    lab.appendChild(i); C.appendChild(lab);
+  });
+  $("oErro").textContent=""; $("dlgOrc").showModal();
+}
+$("btnOrc").addEventListener("click",abrirOrc);
+$("oCancelar").addEventListener("click",function(){ fecharDlg($("dlgOrc")); });
+$("formOrc").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando) return;
+  var lim={}, ids=CATS.map(function(c){return c.id;}).concat(["total"]);
+  for(var i=0;i<ids.length;i++){ var v=$("oc_"+ids[i]).value.trim(); if(!v) continue; var n=parseNum(v); if(!(n>0)){ $("oErro").textContent="Valor inválido. Use algo como 500 ou 1.200,50."; return; } lim[ids[i]]=n; }
+  salvando=true;
+  try{ await db.collection("config").doc("orcamento").set({limites:lim,atualizadoEm:new Date().toISOString()}); fecharDlg($("dlgOrc")); toast("Orçamento salvo."); }
+  catch(e){ $("oErro").textContent=erroDb(e); }
+  finally{ salvando=false; }
+});
+
+/* ---------- inventário (contagem) ---------- */
+var INVENTARIO_DIAS=7, invCampos=[], invOk=false;
+function renderLembrete(){
+  var b=$("bnInv");
+  if(!invOk||!podeEscrever||!pronto()||!ativos().length){ b.hidden=true; return; }
+  var ult=invs.slice().sort(function(a,b){ return a.data<b.data?1:-1; })[0], dias=ult?diasEntre(ult.data,hojeISO()):null;
+  if(ult && dias<INVENTARIO_DIAS){ b.hidden=true; return; }
+  $("bnInvTxt").textContent=ult?"Hora de atualizar o estoque: a última contagem foi há "+dias+(dias===1?" dia":" dias")+" ("+fmtData(ult.data)+"). Conte o armário uma vez por semana para o sistema apontar o que saiu sem registro.":"Nenhuma contagem registrada ainda. Conte o armário uma vez por semana para o sistema apontar o que saiu sem registro.";
+  b.hidden=false;
+}
+function renderInventarioCard(){
+  var ult=invs.slice().sort(function(a,b){ return a.data<b.data?1:-1; })[0], dias=ult?diasEntre(ult.data,hojeISO()):null;
+  if(!ult) $("invSub").textContent="Nenhuma contagem registrada ainda. Conte o estoque uma vez por semana para conferir o sistema com o armário.";
+  else $("invSub").textContent="Última contagem: "+fmtData(ult.data)+" ("+(dias===0?"hoje":"há "+dias+(dias===1?" dia":" dias"))+"), por "+ult.responsavel+". "+(ult.divergencias?ult.divergencias+(ult.divergencias===1?" diferença ajustada.":" diferenças ajustadas."):"Sem diferenças.")+(dias>=INVENTARIO_DIAS?" Já passou de "+INVENTARIO_DIAS+" dias: hora de contar de novo.":"");
+  $("cardInv").style.borderLeft=(!ult||dias>=INVENTARIO_DIAS)?"5px solid var(--warn)":"";
+  $("btnInv2").disabled=!podeEscrever;
+}
+function atualizaInv(){
+  var cont=0, dif=0;
+  invCampos.forEach(function(x){
+    var v=x.i.value.trim(), q=parseNum(v);
+    if(!v||isNaN(q)){ x.d.textContent=""; x.d.className="dif num"; return; }
+    cont++;
+    var df=Math.round((q-x.saldo)*1000)/1000;
+    if(df===0){ x.d.textContent="ok"; x.d.className="dif num ok"; }
+    else{ dif++; x.d.textContent=(df>0?"+":"−")+fmtN(Math.abs(df)); x.d.className="dif num "+(df>0?"mais":"menos"); }
+  });
+  $("iResumo").textContent=cont+" contados · "+dif+" com diferença";
+}
+function abrirInv(){
+  if(!podeEscrever||!pronto()) return;
+  atualizarSugestoes();
+  var L=$("iLista"); clear(L); invCampos=[];
+  CATS.forEach(function(c){
+    var ps=ativos().filter(function(p){return p.categoria===c.id;}).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");});
+    if(!ps.length) return;
+    L.appendChild(el("div","inv-group",c.nome));
+    ps.forEach(function(p){
+      var row=el("div","inv-row"), n=el("div");
+      n.appendChild(el("div","prod-name",p.nome)); if(p.local) n.appendChild(el("div","prod-sub",p.local));
+      var s=el("div","prod-sub num","No sistema: "+fmtN(saldo(p))+" "+p.unidade);
+      var i=el("input"); i.type="number"; i.min="0"; i.step="any"; i.inputMode="decimal"; i.placeholder="contado"; i.setAttribute("aria-label","Quantidade contada de "+p.nome);
+      var d=el("div","dif num"); i.addEventListener("input",atualizaInv);
+      [n,s,i,d].forEach(function(c){ row.appendChild(c); }); L.appendChild(row);
+      invCampos.push({p:p,i:i,d:d,row:row,saldo:saldo(p)});
+    });
+  });
+  $("iData").value=hojeISO(); $("iData").max=hojeISO(); $("iResp").value=nomeSalvo(); $("iBusca").value=""; $("iErro").textContent=""; atualizaInv();
+  $("dlgInv").showModal(); $("iLista").scrollTop=0;
+}
+$("btnInv").addEventListener("click",abrirInv);
+$("btnInv2").addEventListener("click",abrirInv);
+$("btnLembInv").addEventListener("click",abrirInv);
+$("iCancelar").addEventListener("click",function(){ fecharDlg($("dlgInv")); });
+$("formInv").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando) return;
+  var resp=$("iResp").value.trim(), erro=$("iErro");
+  if(!resp){ erro.textContent="Informe quem fez a contagem."; return; }
+  var dataInv=$("iData").value||hojeISO();
+  if(dataInv>hojeISO()){ erro.textContent="A data da contagem não pode ser no futuro."; return; }
+  var cont=[], difs=[];
+  for(var k=0;k<invCampos.length;k++){
+    var x=invCampos[k], v=x.i.value.trim(); if(!v) continue;
+    var q=parseNum(v); if(!(q>=0)){ erro.textContent="Quantidade inválida em “"+x.p.nome+"”."; return; }
+    cont.push(x); var df=Math.round((q-x.saldo)*1000)/1000; if(df!==0) difs.push({x:x,q:q,df:df});
+  }
+  if(!cont.length){ erro.textContent="Digite a contagem de pelo menos um produto."; return; }
+  salvando=true; $("iSalvar").disabled=true;
+  var invId=novoId(), feitos=0;
+  try{
+    for(var j=0;j<difs.length;j++){
+      var d=difs[j]; $("iSalvar").textContent="Salvando "+(j+1)+" de "+difs.length+"…";
+      await db.collection("movimentos").doc(novoId()).set({produtoId:d.x.p.id,tipo:"ajuste",qtd:d.df,data:dataInv,responsavel:resp,obs:"Inventário: contado "+fmtN(d.q)+" (sistema "+fmtN(d.x.saldo)+")",inventarioId:invId,criadoEm:new Date().toISOString(),cancelado:false});
+      feitos++;
+    }
+    await db.collection("inventarios").doc(invId).set({data:dataInv,responsavel:resp,contados:cont.length,divergencias:difs.length,itens:difs.map(function(d){return {produtoId:d.x.p.id,nome:d.x.p.nome,antes:d.x.saldo,contado:d.q};}),criadoEm:new Date().toISOString()});
+    salvarNome(resp); fecharDlg($("dlgInv"));
+    toast("Inventário salvo: "+cont.length+" contados, "+difs.length+" ajustados.");
+  }catch(e){ erro.textContent=(feitos?"Foram ajustados "+feitos+" de "+difs.length+" itens antes do erro. Abra o inventário de novo para continuar. ":"")+erroDb(e); }
+  finally{ salvando=false; $("iSalvar").disabled=false; $("iSalvar").textContent="Salvar inventário"; }
+});
+
+/* ---------- requisições ---------- */
+var STATUS_REQ={pendente:{t:"Aguardando aprovação",c:"st-low"},aprovada:{t:"Aprovada",c:"st-ok"},recusada:{t:"Recusada",c:"st-zero"},cancelada:{t:"Cancelada",c:"neutral"}};
+var qSeq=0;
+function novaLinhaReq(prodId){
+  var n=++qSeq, row=el("div","item-row req-row"); row.dataset.n=n;
+  var lp=el("label","f prod"); lp.appendChild(document.createTextNode("Produto"));
+  var sp=el("select"); sp.id="qProd"+n; lp.appendChild(sp); preencherProdutos(sp,prodId);
+  var lq=el("label","f"); lq.appendChild(document.createTextNode("Quantidade"));
+  var iq=el("input"); iq.type="number"; iq.id="qQtd"+n; iq.min="0"; iq.step="any"; iq.inputMode="decimal"; iq.placeholder="0"; lq.appendChild(iq);
+  var rm=el("button","btn small rm","Remover"); rm.type="button";
+  rm.addEventListener("click",function(){ if(document.querySelectorAll("#qItens .item-row").length>1) row.remove(); });
+  [lp,lq,rm].forEach(function(c){ row.appendChild(c); }); $("qItens").appendChild(row); return row;
+}
+function abrirReq(){
+  if(!podeEscrever||!pronto()) return;
+  atualizarSugestoes(); clear($("qItens")); novaLinhaReq();
+  $("qNome").value=nomeSalvo(); try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
+  $("qObs").value=""; $("qErro").textContent=""; $("dlgReq").showModal(); $("qNome").focus();
+}
+$("btnReq").addEventListener("click",abrirReq);
+$("qAdd").addEventListener("click",function(){ novaLinhaReq().querySelector("select").focus(); });
+$("qCancelar").addEventListener("click",function(){ fecharDlg($("dlgReq")); });
+$("formReq").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando) return;
+  var nome=$("qNome").value.trim(), setor=$("qSetor").value.trim(), erro=$("qErro");
+  if(!nome){ erro.textContent="Informe seu nome."; return; }
+  if(!setor){ erro.textContent="Informe o setor."; return; }
+  var itens=[], idx={}, rows=[].slice.call(document.querySelectorAll("#qItens .item-row"));
+  for(var i=0;i<rows.length;i++){
+    var n=rows[i].dataset.n, p=prodPorId($("qProd"+n).value), q=parseNum($("qQtd"+n).value);
+    if(!p){ erro.textContent="Item "+(i+1)+": escolha o produto."; return; }
+    if(!(q>0)){ erro.textContent="Item "+(i+1)+" ("+p.nome+"): digite a quantidade."; return; }
+    if(idx[p.id]!==undefined) itens[idx[p.id]].qtd+=q; else { idx[p.id]=itens.length; itens.push({produtoId:p.id,qtd:q}); }
+  }
+  salvando=true; $("qSalvar").disabled=true;
+  try{
+    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:itens,obs:$("qObs").value.trim(),status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
+    salvarNome(nome); try{ localStorage.setItem("estoque_setor",setor); }catch(e){}
+    fecharDlg($("dlgReq")); toast("Pedido enviado para aprovação.");
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; $("qSalvar").disabled=false; }
+});
+function renderRequisicoes(){
+  var st=$("qSt").value, L=$("qLista"); clear(L);
+  var lista=requisicoes.filter(function(r){ return !st||r.status===st; }).sort(function(a,b){ return (a.criadoEm||"")<(b.criadoEm||"")?1:-1; });
+  if(!lista.length){ L.appendChild(el("div","empty",st==="pendente"?"Nenhum pedido aguardando aprovação.":"Nenhuma requisição encontrada.")); }
+  lista.forEach(function(r){
+    var card=el("div","card req"), S=STATUS_REQ[r.status]||STATUS_REQ.pendente;
+    var head=el("div","req-head"), h=el("h2",null,r.solicitante+" · "+r.setor);
+    var dir=el("div"); dir.appendChild(el("span","prod-sub","pedido de "+fmtData(r.data)+"  ")); dir.appendChild(el("span","pill "+S.c,S.t));
+    head.appendChild(h); head.appendChild(dir); card.appendChild(head);
+    var box=el("div","req-itens rep");
+    (r.itens||[]).forEach(function(it){
+      var p=prodPorId(it.produtoId), row=el("div","rep-row");
+      var a=el("div"); a.appendChild(el("div","n",p?p.nome:"(produto removido)"));
+      if(p && r.status==="pendente"){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
+      row.appendChild(a); row.appendChild(el("div","buy num",fmtN(it.qtd)+" "+(p?p.unidade:""))); box.appendChild(row);
+    });
+    card.appendChild(box);
+    if(r.obs) card.appendChild(el("div","prod-sub","Para: "+r.obs));
+    if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+". As saídas já foram registradas."));
+    if(r.status==="recusada") card.appendChild(el("div","prod-sub","Recusada por "+r.decididoPor+": "+(r.motivoRecusa||"sem motivo informado")));
+    if(r.status==="cancelada") card.appendChild(el("div","prod-sub","Cancelado por "+(r.decididoPor||"o solicitante")+"."));
+    if(r.status==="pendente"){
+      var ac=el("div","req-acoes");
+      function bt(txt,cls,acao){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.disabled=!podeEscrever; b.addEventListener("click",function(){ abrirDec(r,acao); }); ac.appendChild(b); }
+      bt("Aprovar e dar baixa","primary","aprovar"); bt("Recusar","danger","recusar"); bt("Cancelar pedido","","cancelar");
+      card.appendChild(ac);
+    }
+    L.appendChild(card);
+  });
+}
+var decReq=null, decAcao="";
+function abrirDec(r,acao){
+  decReq=r; decAcao=acao; atualizarSugestoes();
+  $("dTitulo").textContent=acao==="aprovar"?"Aprovar requisição":acao==="recusar"?"Recusar requisição":"Cancelar requisição";
+  $("dTexto").textContent=acao==="aprovar"?"As saídas serão registradas hoje em nome de "+r.solicitante+" e o saldo baixa na hora.":acao==="recusar"?"Explique o motivo para "+r.solicitante+" saber o que fazer.":"O pedido sai da fila de aprovação.";
+  $("dMotW").hidden=acao!=="recusar"; $("dMotivo").value=""; $("dNome").value=nomeSalvo(); $("dErro").textContent="";
+  $("dSim").textContent=acao==="aprovar"?"Aprovar e dar baixa":acao==="recusar"?"Recusar":"Cancelar pedido";
+  $("dlgDec").showModal();
+}
+$("dCancelar").addEventListener("click",function(){ fecharDlg($("dlgDec")); });
+$("formDec").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando||!decReq) return;
+  var r=decReq, nome=$("dNome").value.trim(), erro=$("dErro");
+  if(!nome){ erro.textContent="Informe seu nome."; return; }
+  if(decAcao==="recusar" && !$("dMotivo").value.trim()){ erro.textContent="Escreva o motivo da recusa."; return; }
+  if(r.status!=="pendente"){ erro.textContent="Esse pedido já foi decidido."; return; }
+  if(decAcao==="aprovar"){
+    var falta=[];
+    (r.itens||[]).forEach(function(it){ var p=prodPorId(it.produtoId); if(!p||it.qtd>saldo(p)+1e-9) falta.push(p?p.nome+" (há "+fmtN(saldo(p))+" "+p.unidade+", pediu "+fmtN(it.qtd)+")":"produto removido"); });
+    if(falta.length){ erro.textContent="Sem estoque suficiente: "+falta.join("; ")+"."; return; }
+  }
+  salvando=true; $("dSim").disabled=true;
+  var feitos=0;
+  try{
+    if(decAcao==="aprovar"){
+      for(var i=0;i<r.itens.length;i++){
+        var it=r.itens[i];
+        await db.collection("movimentos").doc(novoId()).set({produtoId:it.produtoId,tipo:"saida",qtd:it.qtd,data:hojeISO(),responsavel:r.solicitante,setor:r.setor,obs:"Requisição de "+r.setor+(r.obs?": "+r.obs:"")+" (aprovada por "+nome+")",requisicaoId:r.id,criadoEm:new Date().toISOString(),cancelado:false});
+        feitos++;
+      }
+      await db.collection("requisicoes").doc(r.id).update({status:"aprovada",decididoPor:nome,decididoEm:new Date().toISOString(),dataDecisao:hojeISO()});
+      toast("Requisição aprovada. Saídas registradas.");
+    }else if(decAcao==="recusar"){
+      await db.collection("requisicoes").doc(r.id).update({status:"recusada",decididoPor:nome,decididoEm:new Date().toISOString(),dataDecisao:hojeISO(),motivoRecusa:$("dMotivo").value.trim()});
+      toast("Requisição recusada.");
+    }else{
+      await db.collection("requisicoes").doc(r.id).update({status:"cancelada",decididoPor:nome,decididoEm:new Date().toISOString(),dataDecisao:hojeISO()});
+      toast("Pedido cancelado.");
+    }
+    salvarNome(nome); fecharDlg($("dlgDec"));
+  }catch(e){ erro.textContent=(feitos?"Foram registradas "+feitos+" de "+r.itens.length+" saídas antes do erro; confira em Movimentações antes de tentar de novo. ":"")+erroDb(e); }
+  finally{ salvando=false; $("dSim").disabled=false; }
+});
+
+/* ---------- balanço do mês ---------- */
+var NOMES_MES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function nomeMes(m){ var p=m.split("-"); return NOMES_MES[+p[1]-1]+" de "+p[0]; }
+function mesAnterior(m){ var p=m.split("-"), d=new Date(+p[0],+p[1]-2,1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
+var MOTIVOS_EXC=["Mais pessoas ou visitas no escritório","Evento, reunião ou ação com clientes","Reposição ou compra para guardar","Desperdício, perda ou vazamento","Limpeza extra ou mutirão","Item novo ou uso novo","Outro motivo"];
+function consumoDe(mes){
+  var o={};
+  movs.forEach(function(m){
+    if(m.cancelado||m.tipo!=="saida"||(m.motivo&&m.motivo!=="uso")||m.data.slice(0,7)!==mes) return;
+    o[m.produtoId]=(o[m.produtoId]||0)+(Number(m.qtd)||0);
+  });
+  return o;
+}
+function primeiroMesSaida(){ var min=null; movs.forEach(function(m){ if(m.cancelado||m.tipo!=="saida") return; if(!min||m.data<min) min=m.data; }); return min?min.slice(0,7):null; }
+function dadosBalanco(mes){
+  var pm=primeiroMesSaida(), base=[], m=mes;
+  for(var i=0;i<3;i++){ m=mesAnterior(m); if(pm && m>=pm) base.push(m); }
+  var atual=consumoDe(mes), cons=base.map(consumoDe), linhas=[];
+  ativos().forEach(function(p){
+    var a=atual[p.id]||0, media=base.length?cons.reduce(function(s,c){return s+(c[p.id]||0);},0)/base.length:null;
+    if(!a && !media) return;
+    var flag=media!==null && a>media*1.25+1e-9 && (a-media)>=1-1e-9;
+    var baixo=media!==null && media>0 && a<media*0.5-1e-9;
+    var j=null; for(var k=0;k<justs.length;k++) if(justs[k].id===mes+"__"+p.id) j=justs[k];
+    linhas.push({p:p,a:a,media:media,flag:flag,baixo:baixo,just:j});
+  });
+  linhas.sort(function(x,y){ return (y.flag?1:0)-(x.flag?1:0) || (y.a-(y.media||0))-(x.a-(x.media||0)) || x.p.nome.localeCompare(y.p.nome,"pt-BR"); });
+  return {mes:mes,base:base,linhas:linhas};
+}
+function descartesMes(mes){ var t=0; movs.forEach(function(m){ if(!m.cancelado&&m.tipo==="saida"&&m.motivo&&m.motivo!=="uso"&&m.data.slice(0,7)===mes) t+=Number(m.qtd)||0; }); return t; }
+function mesBal(){ return $("bMes").value||hojeISO().slice(0,7); }
+function renderBalanco(){
+  var sel=$("bMes");
+  if(!sel.options.length){
+    var m=hojeISO().slice(0,7);
+    for(var i=0;i<12;i++){ var o=el("option",null,nomeMes(m)+(i===0?" (em andamento)":"")); o.value=m; sel.appendChild(o); m=mesAnterior(m); }
+    sel.value=hojeISO().slice(0,7);
+  }
+  var mes=sel.value, ant=mesAnterior(mes), D=dadosBalanco(mes), g=gastoMes(mes), ga=gastoMes(ant);
+  var flags=D.linhas.filter(function(l){return l.flag;}), semMot=flags.filter(function(l){return !l.just;}).length;
+  var consTotal=D.linhas.reduce(function(s,l){return s+l.a;},0), desc=descartesMes(mes);
+  var invMes=invs.filter(function(x){return x.data.slice(0,7)===mes;}), divs=invMes.reduce(function(s,x){return s+(x.divergencias||0);},0);
+  var T=$("bTiles"); clear(T);
+  function tl(cls,k,v,s){ var d=el("div","tile "+cls); d.style.cursor="default"; d.appendChild(el("div","k",k)); d.appendChild(el("div","v num",v)); d.appendChild(el("div","s",s)); T.appendChild(d); }
+  tl("","Gasto com compras",fmtR(g.total),"mês anterior "+fmtR(ga.total)+" ("+fmtVar(g.total,ga.total)+")");
+  tl("","Itens consumidos",fmtN(consTotal),"saídas por uso no mês");
+  tl(flags.length?(semMot?"warn":"good"):"good","Acima do normal",String(flags.length),flags.length?(semMot?semMot+" sem motivo":"todos com motivo"):"nenhum produto");
+  tl(desc?"warn":"","Vencidos e perdas",fmtN(desc),"itens descartados ou perdidos");
+  tl("","Inventário",invMes.length?String(divs):"—",invMes.length?"diferenças ajustadas em "+invMes.length+(invMes.length===1?" contagem":" contagens"):"nenhuma contagem no mês");
+  $("bSub").textContent=D.base.length?"Comparado com a média de "+D.base.map(nomeMes).join(", ")+".":"Ainda não há meses anteriores com saídas registradas, então nada é marcado como acima do normal. A comparação começa no mês seguinte ao primeiro com saídas.";
+  renderPrevBalanco(mes);
+  var tb=$("tbBal").querySelector("tbody"); clear(tb);
+  if(!D.linhas.length){ var tr0=el("tr"),td0=el("td","full"); td0.colSpan=5; td0.appendChild(el("div","empty","Sem consumo registrado neste mês.")); tr0.appendChild(td0); tb.appendChild(tr0); }
+  D.linhas.forEach(function(l){
+    var tr=el("tr"), c1=el("td","full"); c1.appendChild(el("div","prod-name",l.p.nome)); c1.appendChild(el("div","prod-sub",catDe(l.p.categoria).nome+" · "+l.p.unidade));
+    var c2=el("td","r num",fmtN(l.a)); c2.dataset.l="Neste mês";
+    var c3=el("td","r num",l.media===null?"—":fmtN(l.media)); c3.dataset.l="Média anterior";
+    var c4=el("td","r num",l.media===null?"—":fmtVar(l.a,l.media)); c4.dataset.l="Variação"; if(l.flag) c4.className+=" var-up"; else if(l.baixo) c4.className+=" var-down";
+    var c5=el("td","full");
+    if(l.flag){
+      if(l.just){
+        c5.appendChild(el("div","prod-name",l.just.motivo)); if(l.just.texto) c5.appendChild(el("div","prod-sub",l.just.texto));
+        c5.appendChild(el("div","prod-sub","por "+(l.just.autor||"—")));
+      }else c5.appendChild(el("span","pill st-low","Falta o motivo"));
+      var bj=el("button","btn small",l.just?"Editar motivo":"Informar motivo"); bj.type="button"; bj.disabled=!podeEscrever; bj.style.marginTop="6px"; bj.addEventListener("click",function(){ abrirJust(mes,l); }); c5.appendChild(bj);
+    }else c5.appendChild(el("span","prod-sub",l.baixo?"abaixo do normal":"—"));
+    [c1,c2,c3,c4,c5].forEach(function(c){tr.appendChild(c);}); tb.appendChild(tr);
+  });
+  var tg=$("tbGas").querySelector("tbody"); clear(tg); var L=limitesOrc();
+  function linhaG(nome,a,b,lim){
+    var tr=el("tr"), c1=el("td","full"); c1.appendChild(el("div","prod-name",nome));
+    var c2=el("td","r num",fmtR(a)); c2.dataset.l="Neste mês";
+    var c3=el("td","r num",fmtR(b)); c3.dataset.l="Mês anterior";
+    var c4=el("td","r num",fmtVar(a,b)); c4.dataset.l="Variação"; if(b>0&&a>b*1.0005) c4.className+=" var-up"; else if(b>0&&a<b*0.9995) c4.className+=" var-down";
+    var c5=el("td",null,lim>0?fmtR(a)+" de "+fmtR(lim)+" ("+Math.round(a/lim*100)+"%)"+(a>lim?" · passou":""):"sem limite"); c5.dataset.l="Orçamento"; if(lim>0&&a>lim) c5.style.color="var(--bad)";
+    [c1,c2,c3,c4,c5].forEach(function(c){tr.appendChild(c);}); tg.appendChild(tr);
+  }
+  CATS.forEach(function(c){ if((g.porCat[c.id]||0)||(ga.porCat[c.id]||0)||L[c.id]>0) linhaG(c.nome,g.porCat[c.id]||0,ga.porCat[c.id]||0,L[c.id]||0); });
+  if(g.avulso||ga.avulso) linhaG("Gasto sem estoque",g.avulso,ga.avulso,0);
+  linhaG("Total",g.total,ga.total,L.total||0);
+}
+function abrirJust(mes,l){
+  if(!podeEscrever) return;
+  atualizarSugestoes();
+  $("jInfo").textContent=l.p.nome+": "+fmtN(l.a)+" "+l.p.unidade+" em "+nomeMes(mes)+", contra média de "+fmtN(l.media)+".";
+  var s=$("jMotivo"); clear(s); MOTIVOS_EXC.forEach(function(t){ var o=el("option",null,t); o.value=t; s.appendChild(o); });
+  s.value=l.just&&MOTIVOS_EXC.indexOf(l.just.motivo)>-1?l.just.motivo:MOTIVOS_EXC[0];
+  $("jTexto").value=l.just&&l.just.texto?l.just.texto:""; $("jNome").value=nomeSalvo(); $("jErro").textContent="";
+  $("jRemover").hidden=!l.just; abrirJust.atual={mes:mes,l:l};
+  $("dlgJust").showModal();
+}
+$("jCancelar").addEventListener("click",function(){ fecharDlg($("dlgJust")); });
+$("jRemover").addEventListener("click",async function(){
+  var x=abrirJust.atual; if(!x) return;
+  try{ await db.collection("justificativas").doc(x.mes+"__"+x.l.p.id).delete(); fecharDlg($("dlgJust")); toast("Motivo removido."); }catch(e){ $("jErro").textContent=erroDb(e); }
+});
+$("formJust").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando) return;
+  var x=abrirJust.atual, nome=$("jNome").value.trim(); if(!x) return;
+  if(!nome){ $("jErro").textContent="Informe seu nome."; return; }
+  salvando=true;
+  try{
+    await db.collection("justificativas").doc(x.mes+"__"+x.l.p.id).set({mes:x.mes,produtoId:x.l.p.id,motivo:$("jMotivo").value,texto:$("jTexto").value.trim(),autor:nome,consumo:x.l.a,media:x.l.media,criadoEm:new Date().toISOString()});
+    salvarNome(nome); fecharDlg($("dlgJust")); toast("Motivo registrado no balanço.");
+  }catch(e){ $("jErro").textContent=erroDb(e); }
+  finally{ salvando=false; }
+});
+function textoBalanco(){
+  var mes=mesBal(), ant=mesAnterior(mes), D=dadosBalanco(mes), g=gastoMes(mes), ga=gastoMes(ant), L=[];
+  L.push("Balanço de "+nomeMes(mes),"");
+  L.push("Gasto com compras: "+fmtR(g.total)+" (mês anterior "+fmtR(ga.total)+", "+fmtVar(g.total,ga.total)+")");
+  CATS.forEach(function(c){ if(g.porCat[c.id]) L.push("  - "+c.nome+": "+fmtR(g.porCat[c.id])); });
+  if(g.avulso) L.push("  - Gasto sem estoque: "+fmtR(g.avulso));
+  var d=descartesMes(mes); if(d) L.push("Vencidos e perdas: "+fmtN(d)+" itens");
+  var pvl=linhasPrevisao(mes).filter(function(l){return l.st!=="ok";});
+  if(pvl.length){ L.push("","Fora do consumo previsto:"); pvl.forEach(function(l){ L.push("- "+l.p.nome+": "+descPrev(l)+" — "+PREV_ST[l.st][0]); }); }
+  var fl=D.linhas.filter(function(l){return l.flag;});
+  L.push("");
+  if(!D.base.length) L.push("Sem meses anteriores para comparar o consumo.");
+  else if(!fl.length) L.push("Nenhum produto com consumo acima do normal.");
+  else{
+    L.push("Produtos com consumo acima do normal:");
+    fl.forEach(function(l){ L.push("- "+l.p.nome+": "+fmtN(l.a)+" "+l.p.unidade+" (média "+fmtN(l.media)+"). Motivo: "+(l.just?l.just.motivo+(l.just.texto?" — "+l.just.texto:""):"não informado")); });
+  }
+  return L.join("\n");
+}
+$("btnCopiarBal").addEventListener("click",async function(){
+  try{ await navigator.clipboard.writeText(textoBalanco()); toast("Balanço copiado. É só colar no e-mail ou relatório."); }
+  catch(e){ toast("Não consegui copiar. Tente de novo."); }
+});
+$("btnCsvBal").addEventListener("click",function(){
+  var mes=mesBal(), D=dadosBalanco(mes), l=[["Produto","Categoria","Unidade","Consumo no mês","Média dos meses anteriores","Variação","Situação","Motivo","Detalhes","Informado por"]];
+  D.linhas.forEach(function(x){
+    l.push([x.p.nome,catDe(x.p.categoria).nome,x.p.unidade,String(x.a).replace(".",","),x.media===null?"":String(Math.round(x.media*100)/100).replace(".",","),x.media===null?"":fmtVar(x.a,x.media),x.flag?"acima do normal":x.baixo?"abaixo do normal":"normal",x.just?x.just.motivo:"",x.just?x.just.texto||"":"",x.just?x.just.autor||"":""]);
+  });
+  baixar("balanco_"+mes+".csv",csvTxt(l));
+});
+
+/* ---------- exemplos ---------- */
+$("btnLimparExemplo").addEventListener("click",function(){
+  var np=produtos.filter(function(p){return p.exemplo;}).length, nm=movs.filter(function(m){return m.exemplo;}).length+gastos.filter(function(g){return g.exemplo;}).length;
+  confirmar("Apagar dados de exemplo","Serão apagados "+np+" produtos e "+nm+" lançamentos de exemplo (movimentações e gastos). O que você cadastrou depois não é afetado. Não dá para desfazer.","Apagar exemplos",async function(){
+    try{
+      var tarefas=[];
+      produtos.filter(function(p){return p.exemplo;}).forEach(function(p){ tarefas.push(db.collection("produtos").doc(p.id)); });
+      gastos.filter(function(g){return g.exemplo;}).forEach(function(g){ tarefas.push(db.collection("gastos").doc(g.id)); });
+      movs.filter(function(m){return m.exemplo;}).forEach(function(m){ tarefas.push(db.collection("movimentos").doc(m.id)); });
+      for(var i=0;i<tarefas.length;i++){ await tarefas[i].delete(); }
+      toast("Exemplos apagados. Cadastre seus produtos.");
+    }catch(e){ toast(erroDb(e)); }
+  });
+});
+
+/* ---------- eventos de filtros ---------- */
+["fBusca","fCat","fSit"].forEach(function(i){ $(i).addEventListener("input",renderEstoque); });
+["hBusca","hTipo","hDe","hAte"].forEach(function(i){ $(i).addEventListener("input",renderHistorico); });
+["rPer","rDe","rAte","rPes","rTipo","rPrecoProd"].forEach(function(i){ $(i).addEventListener("input",renderRelatorios); });
+$("qSt").addEventListener("input",renderRequisicoes);
+$("bMes").addEventListener("input",renderBalanco);
+$("iBusca").addEventListener("input",function(){ var q=norm($("iBusca").value); invCampos.forEach(function(x){ x.row.hidden = !!q && norm(x.p.nome+" "+(x.p.local||"")).indexOf(q)<0; }); });
+document.querySelectorAll("dialog").forEach(function(d){ d.addEventListener("click",function(e){ if(e.target===d && d.id!=="dlgConf") d.close(); }); });
+
+/* ---------- partida ---------- */
+montarFiltroCat($("fCat"),true);
+["nEmp","gEmp"].forEach(function(id){ var s=$(id); EMPRESAS.forEach(function(e){ var o=el("option",null,e.nome); o.value=e.id; s.appendChild(o); }); });
+var VIEWS=["painel","estoque","historico","requisicoes","reembolsos","balanco","relatorios","ajuda"];
+var h=(location.hash||"").replace("#","");
+if(VIEWS.indexOf(h)>-1) view=h;
+irPara(view);
+window.addEventListener("hashchange",function(){ var x=(location.hash||"").replace("#",""); if(VIEWS.indexOf(x)>-1 && x!==view) irPara(x); });
+iniciar();
+})();
+</script>
+</body>
+</html>

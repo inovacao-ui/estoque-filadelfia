@@ -1,0 +1,4 @@
+# dados do escritório nunca vão para o repositório (ele é público)
+estoque-dados.json
+estoque-backup-*.json
+*.json.bak

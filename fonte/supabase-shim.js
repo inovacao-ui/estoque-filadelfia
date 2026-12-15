@@ -1,0 +1,176 @@
+<script>
+/* Camada de dados online do Estoque do escritório.
+   Faz o app original falar com o Supabase (login por pessoa, dados na nuvem, atualização ao vivo). */
+(function(){
+"use strict";
+var SUPABASE_URL="https://tlqnzputgxmzprxtsagu.supabase.co";
+var SUPABASE_KEY="sb_publishable_xOCbua2APSWEb_rOLuue5w_-aTsoYpp";   // chave pública (feita para ficar no navegador)
+
+var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+var estado={}, listeners={}, papel=null, usuario=null, salvoEm=null, canal=null, pronto0=false;
+var resolverPronto, pronto=new Promise(function(r){ resolverPronto=r; });
+
+function clone(o){ return o==null?o:JSON.parse(JSON.stringify(o)); }
+function snapshot(c){
+  var col=estado[c]||{};
+  return {docs:Object.keys(col).map(function(id){ return {id:id,data:function(){ return clone(col[id]); }}; })};
+}
+function notificar(c){ (listeners[c]||[]).forEach(function(fn){ try{ fn(snapshot(c)); }catch(e){ console.error(e); } }); }
+function notificarTodos(){ Object.keys(listeners).forEach(notificar); }
+function aviso(t){ var el=document.getElementById("toast"); if(el){ el.textContent=t; el.hidden=false; clearTimeout(aviso._t); aviso._t=setTimeout(function(){ el.hidden=true; },6000); } else alert(t); }
+
+/* leitura */
+async function carregarTudo(){
+  var novo={}, de=0, passo=1000;
+  while(true){
+    var r=await sb.from("documentos").select("colecao,id,dados").order("colecao").order("id").range(de,de+passo-1);
+    if(r.error) throw r.error;
+    r.data.forEach(function(x){ (novo[x.colecao]=novo[x.colecao]||{})[x.id]=x.dados; });
+    if(r.data.length<passo) break;
+    de+=passo;
+  }
+  estado=novo; notificarTodos();
+}
+function ouvir(){
+  if(canal) sb.removeChannel(canal);
+  canal=sb.channel("estoque-documentos").on("postgres_changes",{event:"*",schema:"public",table:"documentos"},function(p){
+    if(p.eventType==="DELETE"){ var o=p.old; if(o&&o.colecao&&estado[o.colecao]){ delete estado[o.colecao][o.id]; notificar(o.colecao); } }
+    else if(p.new){ var n=p.new; (estado[n.colecao]=estado[n.colecao]||{})[n.id]=n.dados; notificar(n.colecao); }
+  }).subscribe();
+}
+function atualizarSilencioso(){ if(pronto0) carregarTudo().catch(function(){}); }
+document.addEventListener("visibilitychange",function(){ if(!document.hidden) atualizarSilencioso(); });
+window.addEventListener("online",atualizarSilencioso);
+setInterval(atualizarSilencioso,60000);
+
+/* escrita */
+function mapErro(e){
+  var er=new Error((e&&e.message)||"erro"); er.code=(e&&(e.code==="42501"||e.status===403))?"invalid_argument":"unavailable"; return er;
+}
+function enviar(op){
+  var col=estado[op.c]=estado[op.c]||{}, req;
+  if(op.t==="set") col[op.id]=clone(op.data);
+  else if(op.t==="update"){ if(!col[op.id]) return Promise.resolve(); var n=clone(op.data); for(var k in n) col[op.id][k]=n[k]; }
+  else if(op.t==="delete") delete col[op.id];
+  notificar(op.c);
+  if(op.t==="delete") req=sb.from("documentos").delete().eq("colecao",op.c).eq("id",op.id);
+  else req=sb.from("documentos").upsert({colecao:op.c,id:op.id,dados:col[op.id]});
+  return Promise.resolve(req).then(function(r){ if(r.error) throw r.error; salvoEm=new Date(); atualizarBarra(); })
+    .catch(function(e){ carregarTudo().catch(function(){}); throw mapErro(e); });
+}
+var dbApi={collection:function(c){
+  return {
+    onSnapshot:function(ok){ (listeners[c]=listeners[c]||[]).push(ok); setTimeout(function(){ ok(snapshot(c)); },0); return function(){ listeners[c]=listeners[c].filter(function(f){ return f!==ok; }); }; },
+    doc:function(id){ return {
+      set:function(data){ return enviar({t:"set",c:c,id:id,data:data}); },
+      update:function(data){ return enviar({t:"update",c:c,id:id,data:data}); },
+      delete:function(){ return enviar({t:"delete",c:c,id:id}); }
+    }; }
+  };
+}};
+
+/* interface */
+function h(tag,css,txt){ var e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; }
+var FONTE="font-family:'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;";
+var INP="font:inherit;border:1px solid #dde3e8;border-radius:8px;padding:11px 12px;min-height:46px;width:100%;box-sizing:border-box;background:#fff;color:#14232e";
+var BTN1="font:inherit;font-weight:700;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #0d6b73;background:#0d6b73;color:#fff;width:100%";
+var BTN="font:inherit;font-weight:600;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #dde3e8;background:#fff;color:#14232e;width:100%";
+var overlay=null, barra=null, barraTxt=null;
+
+function telaBase(){
+  if(overlay) overlay.remove();
+  overlay=h("div","position:fixed;inset:0;z-index:100;background:#f3f5f7;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;color:#14232e;"+FONTE);
+  var card=h("div","background:#fff;border:1px solid #dde3e8;border-radius:14px;box-shadow:0 4px 14px rgba(20,35,46,.1);padding:24px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box");
+  card.appendChild(h("h1","margin:0;font-size:1.4rem","Estoque do escritório"));
+  overlay.appendChild(card); document.body.appendChild(overlay);
+  return card;
+}
+function telaLogin(msgInicial){
+  var card=telaBase();
+  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Entre com o e-mail e a senha que o responsável criou para você."));
+  var f=h("form","display:flex;flex-direction:column;gap:12px"), em=h("input",INP), se=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em",msgInicial||"");
+  em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.setAttribute("aria-label","E-mail");
+  se.type="password"; se.placeholder="Senha"; se.autocomplete="current-password"; se.required=true; se.setAttribute("aria-label","Senha");
+  var bt=h("button",BTN1,"Entrar"); bt.type="submit";
+  f.appendChild(em); f.appendChild(se); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
+  f.onsubmit=async function(ev){
+    ev.preventDefault(); bt.disabled=true; msg.textContent="";
+    try{
+      var r=await sb.auth.signInWithPassword({email:em.value.trim(),password:se.value});
+      if(r.error){ msg.textContent=/invalid|credentials/i.test(r.error.message)?"E-mail ou senha incorretos.":"Não foi possível entrar. Confira a internet e tente de novo."; bt.disabled=false; return; }
+      await iniciarSessao();
+    }catch(e){ msg.textContent="Não foi possível entrar. Confira a internet e tente de novo."; bt.disabled=false; }
+  };
+  setTimeout(function(){ em.focus(); },50);
+}
+function telaSemAcesso(email){
+  var card=telaBase();
+  card.appendChild(h("p","margin:0;color:#b26a00;font-size:.95rem","O usuário "+email+" ainda não tem acesso ao estoque. Peça ao responsável para liberar o seu acesso."));
+  var b=h("button",BTN,"Sair"); b.type="button"; b.onclick=async function(){ await sb.auth.signOut(); location.reload(); }; card.appendChild(b);
+}
+function telaErro(t){
+  var card=telaBase(); card.appendChild(h("p","margin:0;color:#c0392b;font-size:.95rem",t));
+  var b=h("button",BTN1,"Tentar de novo"); b.type="button"; b.onclick=function(){ location.reload(); }; card.appendChild(b);
+}
+
+function criarBarra(){
+  if(barra) return;
+  barra=h("div","max-width:1120px;margin:0 auto 28px;padding:12px 16px;color:#5d6e7b;font:13px/1.4 system-ui,sans-serif;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;border-top:1px solid #dde3e8");
+  barraTxt=h("span"); barra.appendChild(barraTxt);
+  function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
+  lk("Backup",backup);
+  if(papel==="editor") lk("Importar",importar);
+  lk("Sair",async function(){ await sb.auth.signOut(); location.reload(); });
+  document.body.appendChild(barra);
+}
+function atualizarBarra(){
+  if(!barraTxt) return;
+  barraTxt.textContent=(usuario&&usuario.email||"")+" · "+(papel==="editor"?"editor":"somente leitura")+(salvoEm?" · salvo às "+String(salvoEm.getHours()).padStart(2,"0")+":"+String(salvoEm.getMinutes()).padStart(2,"0"):"");
+}
+function baixarBlob(nome,blob){ var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1000); }
+function backup(){
+  var d=new Date(), n="estoque-backup-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".json";
+  baixarBlob(n,new Blob([JSON.stringify({formato:"estoque-filadelfia",versao:1,colecoes:estado},null,1)],{type:"application/json"}));
+}
+function importar(){
+  var i=document.createElement("input"); i.type="file"; i.accept=".json,application/json";
+  i.onchange=function(){
+    var f=i.files[0]; if(!f) return;
+    f.text().then(async function(t){
+      var d=JSON.parse(t); if(!d||!d.colecoes) throw new Error("Arquivo inválido.");
+      var linhas=[]; Object.keys(d.colecoes).forEach(function(c){ Object.keys(d.colecoes[c]).forEach(function(id){ linhas.push({colecao:c,id:id,dados:d.colecoes[c][id]}); }); });
+      if(!confirm("Adicionar ou atualizar "+linhas.length+" registros do arquivo? Registros com o mesmo código serão sobrescritos; os outros não mudam.")) return;
+      for(var k=0;k<linhas.length;k+=200){
+        var r=await sb.from("documentos").upsert(linhas.slice(k,k+200)); if(r.error) throw r.error;
+      }
+      await carregarTudo(); aviso("Importados "+linhas.length+" registros.");
+    }).catch(function(e){ aviso("Não foi possível importar: "+(e&&e.message?e.message:"arquivo inválido")); });
+  };
+  i.click();
+}
+
+/* sessão */
+async function iniciarSessao(){
+  var s=await sb.auth.getSession(); var sess=s&&s.data&&s.data.session;
+  if(!sess){ telaLogin(); return; }
+  usuario=sess.user;
+  var r=await sb.from("usuarios_estoque").select("papel").eq("user_id",usuario.id).maybeSingle();
+  if(r.error){ telaErro("Não foi possível verificar o seu acesso. Confira a internet."); return; }
+  if(!r.data){ telaSemAcesso(usuario.email); return; }
+  papel=r.data.papel;
+  try{ await carregarTudo(); }catch(e){ console.error(e); telaErro("Não foi possível carregar o estoque. Confira a internet."); return; }
+  ouvir(); pronto0=true;
+  if(overlay){ overlay.remove(); overlay=null; }
+  criarBarra(); atualizarBarra(); resolverPronto();
+}
+sb.auth.onAuthStateChange(function(ev){ if(ev==="SIGNED_OUT" && pronto0) location.reload(); });
+
+window.claude={use:async function(n){
+  if(n==="db"){ await pronto; return dbApi; }
+  if(n==="user") return {can:async function(){ return papel==="editor"; }};
+  if(n==="downloads") return {save:async function(o){ baixarBlob(o.filename,o.data); }};
+  return null;
+}};
+iniciarSessao().catch(function(e){ console.error(e); telaErro("Não foi possível abrir o estoque. Confira a internet."); });
+})();
+</script>
