@@ -75,3 +75,7 @@ where email = 'pessoa@filadelfiacontabil.com.br';
 ```
 
 Depois a pessoa entra com a senha temporária.
+
+## Sugestões de melhoria
+
+Todo usuário com acesso vê **Sugerir melhoria** no rodapé: escolhe o tipo (problema, ideia, outro), descreve e envia. Os editores veem **Ver sugestões** no rodapé, podem marcar como resolvida, reabrir ou apagar. Os dados ficam na tabela `sugestoes` do Supabase (Table Editor).

@@ -100,3 +100,28 @@ grant execute on function public.resgatar_convite(text) to authenticated;
 --   perform pg_advisory_xact_lock(727001);
 --   se ainda não existe nenhum editor em usuarios_estoque, quem chamou vira editor e a função retorna 'editor'.
 -- (A função completa e atualizada está no banco; veja o histórico de migrações do projeto.)
+
+-- Sugestões de melhoria (botão "Sugerir melhoria" no rodapé)
+create table public.sugestoes (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  email text,
+  tipo text not null check (tipo in ('problema','melhoria','outro')),
+  texto text not null check (char_length(texto) between 3 and 2000),
+  status text not null default 'nova' check (status in ('nova','resolvida')),
+  criado_em timestamptz not null default now()
+);
+create index sugestoes_user_idx on public.sugestoes(user_id);
+alter table public.sugestoes enable row level security;
+revoke all on public.sugestoes from anon;
+grant select, insert, update, delete on public.sugestoes to authenticated;
+-- cadastrados enviam; cada um vê as suas; editores veem, resolvem e apagam todas
+create policy "cadastrados enviam" on public.sugestoes for insert to authenticated
+  with check (user_id = (select auth.uid()) and exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid())));
+create policy "ver proprias ou editor" on public.sugestoes for select to authenticated
+  using (user_id = (select auth.uid()) or exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'));
+create policy "editores atualizam" on public.sugestoes for update to authenticated
+  using (exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'))
+  with check (exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'));
+create policy "editores apagam" on public.sugestoes for delete to authenticated
+  using (exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'));
