@@ -892,7 +892,7 @@ function telaCadastro(){
       var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value});
       if(r.error){
         var m=r.error.message||"";
-        msg.textContent=/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
+        msg.textContent=/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/rate limit|too many|seconds/i.test(m)?"O sistema de e-mail do cadastro está no limite agora. Avise o responsável do setor; não é problema da sua internet.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
         bt.disabled=false; return;
       }
       if(!r.data||!r.data.session){
