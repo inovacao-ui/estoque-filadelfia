@@ -57,3 +57,21 @@ Para regenerar após mudar `fonte/`: `cd fonte && python3 -I montar.py`.
 ## Segurança
 - O repositório é público; os dados ficam no Supabase, protegidos por login e por regras no banco (RLS).
 - A chave que está no código é a chave pública (`publishable`), feita para ficar no navegador. Nunca coloque a chave `service_role` nem a senha do banco aqui.
+
+## Esqueci a senha
+
+Na tela de entrada há o link **Esqueci minha senha**: a pessoa digita o e-mail, recebe um link, toca nele e cria uma nova senha.
+
+Requisitos no painel do Supabase:
+- **Authentication > URL Configuration**: *Site URL* = `https://inovacao-ui.github.io/estoque-filadelfia/` e a mesma URL em *Redirect URLs*.
+- O remetente padrão do Supabase só entrega e-mail a endereços da equipe do projeto e tem limite de poucos e-mails por hora. Para qualquer pessoa receber o link, configure um SMTP próprio em *Authentication > Emails > SMTP Settings*.
+
+Redefinir a senha pelo administrador (sem e-mail), no SQL Editor do Supabase:
+
+```sql
+update auth.users
+set encrypted_password = crypt('SENHA-TEMPORARIA-AQUI', gen_salt('bf')), updated_at = now()
+where email = 'pessoa@filadelfiacontabil.com.br';
+```
+
+Depois a pessoa entra com a senha temporária.

@@ -702,8 +702,8 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 var SUPABASE_URL="https://tlqnzputgxmzprxtsagu.supabase.co";
 var SUPABASE_KEY="sb_publishable_xOCbua2APSWEb_rOLuue5w_-aTsoYpp";   // chave pública (feita para ficar no navegador)
 
-var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-var estado={}, listeners={}, papel=null, usuario=null, salvoEm=null, canal=null, pronto0=false;
+var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+var recuperando=/type=recovery/.test(location.hash||""), estado={}, listeners={}, papel=null, usuario=null, salvoEm=null, canal=null, pronto0=false;
 var resolverPronto, pronto=new Promise(function(r){ resolverPronto=r; });
 
 function clone(o){ return o==null?o:JSON.parse(JSON.stringify(o)); }
@@ -789,7 +789,9 @@ function telaLogin(msgInicial){
   se.type="password"; se.placeholder="Senha"; se.autocomplete="current-password"; se.required=true; se.setAttribute("aria-label","Senha");
   var bt=h("button",BTN1,"Entrar"); bt.type="submit";
   f.appendChild(em); f.appendChild(se); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
-  var pa=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Primeiro acesso? Criar meu login"); pa.type="button"; pa.onclick=telaCadastro; card.appendChild(pa);
+  var pa=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Primeiro acesso? Criar meu login"); pa.type="button"; pa.onclick=telaCadastro;
+  var es=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Esqueci minha senha"); es.type="button"; es.onclick=function(){ telaEsqueci(em.value.trim()); };
+  card.appendChild(es); card.appendChild(pa);
   f.onsubmit=async function(ev){
     ev.preventDefault(); bt.disabled=true; msg.textContent="";
     try{
@@ -799,6 +801,52 @@ function telaLogin(msgInicial){
     }catch(e){ msg.textContent="Não foi possível entrar. Confira a internet e tente de novo."; bt.disabled=false; }
   };
   setTimeout(function(){ em.focus(); },50);
+}
+function urlSite(){ return location.origin+location.pathname; }
+function telaEsqueci(emailInicial){
+  var card=telaBase();
+  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Digite o seu e-mail. Enviaremos um link para você criar uma nova senha."));
+  var f=h("form","display:flex;flex-direction:column;gap:12px"), em=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.value=emailInicial||""; em.setAttribute("aria-label","E-mail");
+  var bt=h("button",BTN1,"Enviar link para nova senha"); bt.type="submit";
+  f.appendChild(em); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
+  var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
+  f.onsubmit=async function(ev){
+    ev.preventDefault(); bt.disabled=true; msg.style.color="#c0392b"; msg.textContent="";
+    try{
+      var r=await sb.auth.resetPasswordForEmail(em.value.trim(),{redirectTo:urlSite()});
+      if(r.error){
+        var m=r.error.message||"";
+        msg.textContent=/rate|seconds|too many/i.test(m)?"Aguarde alguns minutos e tente de novo (limite de e-mails).":"Não foi possível enviar o e-mail agora. Peça ao responsável para redefinir a sua senha.";
+        bt.disabled=false; return;
+      }
+      msg.style.color="#1c6b3c"; msg.textContent="Se este e-mail tem cadastro, o link foi enviado. Abra o e-mail (veja também o spam) e toque no link. Ele vale por pouco tempo.";
+    }catch(e){ msg.textContent="Não foi possível enviar. Confira a internet e tente de novo."; bt.disabled=false; }
+  };
+  setTimeout(function(){ em.focus(); },50);
+}
+function telaNovaSenha(){
+  var card=telaBase();
+  card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Crie a sua nova senha."));
+  var f=h("form","display:flex;flex-direction:column;gap:12px"), s1=h("input",INP), s2=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  s1.type="password"; s1.placeholder="Nova senha (mínimo 8 caracteres)"; s1.autocomplete="new-password"; s1.required=true; s1.minLength=8; s1.setAttribute("aria-label","Nova senha");
+  s2.type="password"; s2.placeholder="Repita a nova senha"; s2.autocomplete="new-password"; s2.required=true; s2.setAttribute("aria-label","Repita a nova senha");
+  var bt=h("button",BTN1,"Salvar nova senha"); bt.type="submit";
+  [s1,s2,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
+  f.onsubmit=async function(ev){
+    ev.preventDefault(); msg.textContent="";
+    if(s1.value.length<8){ msg.textContent="A senha precisa ter pelo menos 8 caracteres."; return; }
+    if(s1.value!==s2.value){ msg.textContent="As duas senhas não são iguais."; return; }
+    bt.disabled=true;
+    try{
+      var r=await sb.auth.updateUser({password:s1.value});
+      if(r.error){ msg.textContent=/same|different/i.test(r.error.message||"")?"Use uma senha diferente da anterior.":/password/i.test(r.error.message||"")?"Senha fraca. Use letras, números e mais caracteres.":"Não foi possível salvar. Peça um novo link em Esqueci minha senha."; bt.disabled=false; return; }
+      recuperando=false;
+      try{ history.replaceState(null,"",urlSite()); }catch(e){}
+      await iniciarSessao();
+    }catch(e){ msg.textContent="Não foi possível salvar. Confira a internet e tente de novo."; bt.disabled=false; }
+  };
+  setTimeout(function(){ s1.focus(); },50);
 }
 function telaSemAcesso(email,msgInicial){
   var card=telaBase();
@@ -903,7 +951,8 @@ function importar(){
 /* sessão */
 async function iniciarSessao(){
   var s=await sb.auth.getSession(); var sess=s&&s.data&&s.data.session;
-  if(!sess){ telaLogin(); return; }
+  if(recuperando && sess){ telaNovaSenha(); return; }
+  if(!sess){ telaLogin(/error_code=|error=/.test(location.hash||"")?"O link expirou ou já foi usado. Use Esqueci minha senha para pedir outro.":""); return; }
   usuario=sess.user;
   var r=await sb.from("usuarios_estoque").select("papel").eq("user_id",usuario.id).maybeSingle();
   if(r.error){ telaErro("Não foi possível verificar o seu acesso. Confira a internet."); return; }
@@ -914,7 +963,7 @@ async function iniciarSessao(){
   if(overlay){ overlay.remove(); overlay=null; }
   criarBarra(); atualizarBarra(); resolverPronto();
 }
-sb.auth.onAuthStateChange(function(ev){ if(ev==="SIGNED_OUT" && pronto0) location.reload(); });
+sb.auth.onAuthStateChange(function(ev){ if(ev==="PASSWORD_RECOVERY") recuperando=true; if(ev==="SIGNED_OUT" && pronto0) location.reload(); });
 
 window.claude={use:async function(n){
   if(n==="db"){ await pronto; return dbApi; }
