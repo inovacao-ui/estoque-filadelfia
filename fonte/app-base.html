@@ -7,35 +7,36 @@
 <meta name="claude:search" content="Aplicativo de controle de estoque para escritório. Registra entradas e saídas de material de escritório, copa e café e limpeza, mostra o saldo de cada item contra o estoque mínimo e máximo, sugere o que comprar e gera relatórios de consumo e gastos. Visual de painel claro com réguas de nível por item. Também chamado de almoxarifado, controle de suprimentos ou inventário.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Plano: painel claro tipo etiqueta de prateleira. Régua de nível (saldo x mínimo x máximo) é o elemento marcante.
    Cores de status (vermelho, âmbar, verde, azul) são separadas do acento (azul-petróleo). */
 :root{
-  --bg:#f3f5f7; --surface:#ffffff; --ink:#14232e; --muted:#5d6e7b; --line:#dde3e8;
-  --accent:#0d6b73; --accent-ink:#ffffff; --accent-soft:#dff0f1;
-  --bad:#c0392b; --bad-soft:#fbe6e3; --warn:#b26a00; --warn-soft:#fdf0d5; --good:#2a7d4f; --good-soft:#e1f2e8; --over:#3b63b8; --over-soft:#e4ebf9;
-  --cat-esc:#3b63b8; --cat-copa:#9a5b2a; --cat-limp:#0d8a7a; --cat-info:#7a4fb0; --cat-out:#6b7280;
-  --font-display:"Bricolage Grotesque","Public Sans",system-ui,sans-serif;
+  --brand:#003063; --brand-laranja:#f79902; --brand-rosa:#f3385b; --brand-ciano:#45c6eb;
+  --bg:#f3f6fb; --surface:#ffffff; --ink:#0b2342; --muted:#5b6b82; --line:#dbe3ee;
+  --accent:#003063; --accent-ink:#ffffff; --accent-soft:#e3ecf7;
+  --bad:#c8203f; --bad-soft:#fde8ec; --warn:#a05a00; --warn-soft:#fff1d6; --good:#1f7a4d; --good-soft:#e1f2e8; --over:#0a5ea8; --over-soft:#e3f1fb;
+  --cat-esc:#2a5ea8; --cat-copa:#c97800; --cat-limp:#0a8fb5; --cat-info:#c0264a; --cat-out:#6b7a90;
+  --font-display:"Montserrat","Public Sans",system-ui,sans-serif;
   --font-body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --radius:10px; --shadow:0 1px 2px rgba(20,35,46,.06),0 4px 14px rgba(20,35,46,.05);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --bg:#0f1a21; --surface:#17252e; --ink:#e8eef2; --muted:#94a6b3; --line:#2a3b46;
-    --accent:#4cc3cc; --accent-ink:#06262a; --accent-soft:#17383d;
+    --bg:#061a33; --surface:#0c2542; --ink:#e9f0fa; --muted:#9db0c8; --line:#1d3a5f;
+    --accent:#45c6eb; --accent-ink:#00213f; --accent-soft:#0f3558;
     --bad:#ff7b6b; --bad-soft:#3a1f1c; --warn:#f0b04a; --warn-soft:#3a2d14; --good:#5cc88a; --good-soft:#17321f; --over:#8ab0ff; --over-soft:#1b2a4a;
-    --cat-esc:#8ab0ff; --cat-copa:#e0a070; --cat-limp:#4cc3b0; --cat-info:#c0a0f0; --cat-out:#a0a8b4;
+    --cat-esc:#8ab0ff; --cat-copa:#f5b85a; --cat-limp:#45c6eb; --cat-info:#ff8aa3; --cat-out:#a0aec4;
     --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0f1a21; --surface:#17252e; --ink:#e8eef2; --muted:#94a6b3; --line:#2a3b46;
-  --accent:#4cc3cc; --accent-ink:#06262a; --accent-soft:#17383d;
+  --bg:#061a33; --surface:#0c2542; --ink:#e9f0fa; --muted:#9db0c8; --line:#1d3a5f;
+  --accent:#45c6eb; --accent-ink:#00213f; --accent-soft:#0f3558;
   --bad:#ff7b6b; --bad-soft:#3a1f1c; --warn:#f0b04a; --warn-soft:#3a2d14; --good:#5cc88a; --good-soft:#17321f; --over:#8ab0ff; --over-soft:#1b2a4a;
-  --cat-esc:#8ab0ff; --cat-copa:#e0a070; --cat-limp:#4cc3b0; --cat-info:#c0a0f0; --cat-out:#a0a8b4;
+  --cat-esc:#8ab0ff; --cat-copa:#f5b85a; --cat-limp:#45c6eb; --cat-info:#ff8aa3; --cat-out:#a0aec4;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
   color-scheme:dark;
 }
@@ -49,10 +50,17 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;letter-spaci
 .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
 
 /* topo */
-.top{background:var(--surface);border-bottom:1px solid var(--line)}
+.top{background:var(--brand);color:#fff;border-bottom:0}
+.top::after{content:"";display:block;height:5px;background:linear-gradient(90deg,var(--brand-laranja) 0 33.4%,var(--brand-rosa) 33.4% 66.7%,var(--brand-ciano) 66.7% 100%)}
 .top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
-.brand h1{font-size:1.45rem;font-weight:800}
-.brand p{margin:0;color:var(--muted);font-size:.88rem}
+.brand{display:flex;align-items:center;gap:16px;min-width:0}
+.brand .logo{height:52px;width:auto;flex:none}
+.brand h1{font-size:1.15rem;font-weight:800;color:#fff;letter-spacing:0}
+.brand p{margin:2px 0 0;color:#bcd0ea;font-size:.85rem}
+.quick .btn.primary{background:var(--brand-ciano);border-color:var(--brand-ciano);color:#00213f}
+.quick .btn.out{background:#fff;border-color:#fff;color:var(--brand)}
+.quick .btn:focus-visible,.top .btn:focus-visible{outline-color:#fff}
+@media (max-width:640px){.brand .logo{height:42px}.brand h1{font-size:1rem}}
 .quick{display:flex;gap:10px;flex-wrap:wrap}
 .quick .btn{flex:1 1 150px;justify-content:center;white-space:nowrap}
 .person td:nth-child(2),.person th:nth-child(2){min-width:230px}
@@ -69,7 +77,7 @@ h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;letter-spaci
 nav.tabs{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
 nav.tabs button{border:0;background:none;padding:13px 16px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;min-height:48px}
-nav.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+nav.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--brand-laranja)}
 nav.tabs button:hover{color:var(--ink)}
 .badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--bad);color:#fff;font-size:.75rem;text-align:center;line-height:20px}
 
@@ -234,8 +242,8 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 .cat-item{position:relative;display:flex;flex-direction:column;gap:6px;text-align:left;padding:8px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
 .cat-item .thumb{width:100%;aspect-ratio:1/1;font-size:2.2rem}
 .cat-item .cn{font-weight:600;font-size:.88rem;line-height:1.25}
-.cat-item[aria-pressed=true]{border-color:#0d6b73;background:var(--good-soft)}
-.cat-item[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:6px;background:#0d6b73;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700}
+.cat-item[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.cat-item[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:6px;background:var(--accent);color:var(--accent-ink);width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700}
 .alerta-rep{border:1px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.9rem}
 .alerta-rep strong{display:block;margin-bottom:2px}
 .foto-row{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -249,8 +257,11 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 <header class="top">
   <div class="wrap">
     <div class="brand">
-      <h1>Estoque do escritório</h1>
-      <p id="subtitulo">Material de escritório · Copa e café · Limpeza · Informática</p>
+      <img class="logo" src="marca/logo-branco.png" alt="Filadélfia Contábil" width="95" height="57">
+      <div>
+        <h1>Estoque do escritório</h1>
+        <p id="subtitulo">Material de escritório · Copa e café · Limpeza · Informática</p>
+      </div>
     </div>
     <div class="quick">
       <button class="btn primary" id="btnEntrada" type="button">+ Registrar entrada</button>

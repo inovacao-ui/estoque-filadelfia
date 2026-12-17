@@ -104,3 +104,7 @@ where papel = 'solicitante';
 - **Fotos:** editores usam o botão **Fotos dos produtos** (aba Requisições) para tirar ou escolher a foto de cada item. Ficam no bucket público `produtos` do Supabase Storage (até 1 MB, JPEG/PNG/WebP; o site reduz a imagem antes de enviar).
 - **Alerta de pedido repetido:** se o mesmo solicitante pedir de novo um material de escritório (até 30 dias) ou de informática (até 90 dias), o pedido mostra um aviso aos editores. Os prazos ficam em `ALERTA_DIAS` no `fonte/app-base.html`.
 - **Aba Por solicitante (editores):** balancete de cada pessoa (pedidos, aprovados, recusados, materiais recebidos, totais por material, informática sob responsabilidade), com filtro por período, **CSV** e **Imprimir**.
+
+## Identidade visual
+
+Visual no padrão da Filadélfia Contábil: azul-marinho `#003063`, laranja `#F79902`, rosa `#F3385B` e ciano `#45C6EB` (tiradas do logotipo). Os logotipos ficam em `marca/` (`logo-branco.png` para fundo azul e `logo-cor.png` para fundo claro). As cores estão nas variáveis CSS no início de `fonte/app-base.html`.

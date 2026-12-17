@@ -7,11 +7,11 @@ shim = open(os.path.join(aqui, 'supabase-shim.js'), encoding='utf-8').read()
 
 # cabeçalho: sem meta do Claude; com ícones, manifesto e cor do tema
 h = re.sub(r'<meta name="claude:search"[^\n]*\n', '', h)
-extra = ('<meta name="theme-color" content="#0d6b73">\n'
+extra = ('<meta name="theme-color" content="#003063">\n'
          '<meta name="apple-mobile-web-app-capable" content="yes">\n'
          '<meta name="apple-mobile-web-app-title" content="Estoque">\n'
          '<link rel="manifest" href="manifest.webmanifest">\n'
-         '<link rel="icon" href="icon.svg" type="image/svg+xml">\n'
+         '<link rel="icon" href="icon-192.png" type="image/png">\n'
          '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n')
 alvo = '<title>Estoque do escritório</title>\n'
 assert h.count(alvo) == 1

@@ -72,16 +72,18 @@ var dbApi={collection:function(c){
 /* interface */
 function h(tag,css,txt){ var e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; }
 var FONTE="font-family:'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;";
-var INP="font:inherit;border:1px solid #dde3e8;border-radius:8px;padding:11px 12px;min-height:46px;width:100%;box-sizing:border-box;background:#fff;color:#14232e";
-var BTN1="font:inherit;font-weight:700;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #0d6b73;background:#0d6b73;color:#fff;width:100%";
-var BTN="font:inherit;font-weight:600;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #dde3e8;background:#fff;color:#14232e;width:100%";
+var INP="font:inherit;border:1px solid #dbe3ee;border-radius:8px;padding:11px 12px;min-height:46px;width:100%;box-sizing:border-box;background:#fff;color:#14232e";
+var BTN1="font:inherit;font-weight:700;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #003063;background:#003063;color:#fff;width:100%";
+var BTN="font:inherit;font-weight:600;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;border:1px solid #dbe3ee;background:#fff;color:#14232e;width:100%";
 var overlay=null, barra=null, barraTxt=null;
 
 function telaBase(){
   if(overlay) overlay.remove();
-  overlay=h("div","position:fixed;inset:0;z-index:100;background:#f3f5f7;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;color:#14232e;"+FONTE);
-  var card=h("div","background:#fff;border:1px solid #dde3e8;border-radius:14px;box-shadow:0 4px 14px rgba(20,35,46,.1);padding:24px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box");
-  card.appendChild(h("h1","margin:0;font-size:1.4rem","Estoque do escritório"));
+  overlay=h("div","position:fixed;inset:0;z-index:100;background:#003063;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;color:#0b2342;"+FONTE);
+  var card=h("div","background:#fff;border:0;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.35);padding:24px;overflow:hidden;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box");
+  card.appendChild(h("div","margin:-24px -24px 6px;height:6px;background:linear-gradient(90deg,#f79902 0 33.4%,#f3385b 33.4% 66.7%,#45c6eb 66.7% 100%)"));
+  var lg=h("img","width:210px;max-width:70%;height:auto;align-self:center;margin:4px 0 0"); lg.src="marca/logo-cor.png"; lg.alt="Filadélfia Contábil"; card.appendChild(lg);
+  card.appendChild(h("h1","margin:0 0 4px;font-size:1.05rem;text-align:center;color:#003063;font-family:Montserrat,'Public Sans',system-ui,sans-serif;font-weight:800","Estoque do escritório"));
   overlay.appendChild(card); document.body.appendChild(overlay);
   return card;
 }
@@ -93,8 +95,8 @@ function telaLogin(msgInicial){
   se.type="password"; se.placeholder="Senha"; se.autocomplete="current-password"; se.required=true; se.setAttribute("aria-label","Senha");
   var bt=h("button",BTN1,"Entrar"); bt.type="submit";
   f.appendChild(em); f.appendChild(se); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
-  var pa=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Primeiro acesso? Criar meu login"); pa.type="button"; pa.onclick=telaCadastro;
-  var es=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Esqueci minha senha"); es.type="button"; es.onclick=function(){ telaEsqueci(em.value.trim()); };
+  var pa=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px","Primeiro acesso? Criar meu login"); pa.type="button"; pa.onclick=telaCadastro;
+  var es=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px","Esqueci minha senha"); es.type="button"; es.onclick=function(){ telaEsqueci(em.value.trim()); };
   card.appendChild(es); card.appendChild(pa);
   f.onsubmit=async function(ev){
     ev.preventDefault(); bt.disabled=true; msg.textContent="";
@@ -114,7 +116,7 @@ function telaEsqueci(emailInicial){
   em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.value=emailInicial||""; em.setAttribute("aria-label","E-mail");
   var bt=h("button",BTN1,"Enviar link para nova senha"); bt.type="submit";
   f.appendChild(em); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
-  var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
+  var v=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px","Voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
   f.onsubmit=async function(ev){
     ev.preventDefault(); bt.disabled=true; msg.style.color="#c0392b"; msg.textContent="";
     try{
@@ -187,7 +189,7 @@ function telaCadastro(){
   cd.type="text"; cd.placeholder="Código de acesso (vazio no primeiro acesso)"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.setAttribute("aria-label","Código de acesso");
   var bt=h("button",BTN1,"Criar meu login"); bt.type="submit";
   [nm,em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
-  var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Já tenho login: voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
+  var v=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px","Já tenho login: voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
   f.onsubmit=async function(ev){
     ev.preventDefault(); msg.style.color="#c0392b"; msg.textContent="";
     if(s1.value.length<8){ msg.textContent="A senha precisa ter pelo menos 8 caracteres."; return; }
@@ -222,7 +224,7 @@ var modal=null;
 function fecharModal(){ if(modal){ modal.remove(); modal=null; } }
 function abrirModal(titulo){
   fecharModal();
-  modal=h("div","position:fixed;inset:0;z-index:90;background:rgba(20,35,46,.5);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;color:#14232e;"+FONTE);
+  modal=h("div","position:fixed;inset:0;z-index:90;background:rgba(0,48,99,.55);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;color:#14232e;"+FONTE);
   modal.onclick=function(e){ if(e.target===modal) fecharModal(); };
   var card=h("div","background:#fff;border-radius:14px;padding:22px;max-width:520px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;max-height:92vh;overflow:auto");
   card.setAttribute("role","dialog"); card.setAttribute("aria-label",titulo);
@@ -262,12 +264,12 @@ async function telaSugestoes(){
     lista.textContent="";
     if(!r.data.length){ lista.appendChild(h("p","margin:0;color:#5d6e7b","Nenhuma sugestão ainda.")); return; }
     r.data.forEach(function(x){
-      var it=h("div","border:1px solid #dde3e8;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px"+(x.status==="resolvida"?";opacity:.65":""));
+      var it=h("div","border:1px solid #dbe3ee;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px"+(x.status==="resolvida"?";opacity:.65":""));
       var d=new Date(x.criado_em);
       it.appendChild(h("div","font-size:.8rem;color:#5d6e7b",(TIPOS[x.tipo]||x.tipo)+" · "+(x.email||"")+" · "+d.toLocaleDateString("pt-BR")+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+(x.status==="resolvida"?" · resolvida":"")));
       it.appendChild(h("div","white-space:pre-wrap;word-break:break-word",x.texto));
       var ac=h("div","display:flex;gap:12px");
-      function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; ac.appendChild(b); }
+      function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; ac.appendChild(b); }
       lk(x.status==="resolvida"?"Reabrir":"Marcar como resolvida",async function(){ await sb.from("sugestoes").update({status:x.status==="resolvida"?"nova":"resolvida"}).eq("id",x.id); carregar(); });
       lk("Apagar",async function(){ if(confirm("Apagar esta sugestão?")){ await sb.from("sugestoes").delete().eq("id",x.id); carregar(); } });
       it.appendChild(ac); lista.appendChild(it);
@@ -278,9 +280,9 @@ async function telaSugestoes(){
 
 function criarBarra(){
   if(barra) return;
-  barra=h("div","max-width:1120px;margin:0 auto 28px;padding:12px 16px;color:#5d6e7b;font:13px/1.4 system-ui,sans-serif;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;border-top:1px solid #dde3e8"); barra.className="no-print";
+  barra=h("div","max-width:1120px;margin:0 auto 28px;padding:12px 16px;color:#5d6e7b;font:13px/1.4 system-ui,sans-serif;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;border-top:1px solid #dbe3ee"); barra.className="no-print";
   barraTxt=h("span"); barra.appendChild(barraTxt);
-  function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
+  function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:var(--accent,#003063);text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
   lk("Sugerir melhoria",telaSugestao);
   if(papel==="editor") lk("Ver sugestões",telaSugestoes);
   if(papel!=="solicitante") lk("Backup",backup);
