@@ -109,3 +109,11 @@ where papel = 'solicitante';
 ## Identidade visual
 
 Visual no padrão da Filadélfia Contábil: azul-marinho `#003063`, laranja `#F79902`, rosa `#F3385B` e ciano `#45C6EB` (tiradas do logotipo). Os logotipos ficam em `marca/` (`logo-branco.png` para fundo azul e `logo-cor.png` para fundo claro). As cores estão nas variáveis CSS no início de `fonte/app-base.html`.
+
+## Solicitação de compras
+
+Para material que **não está no controle de estoque**. Aba **Compras** (editores) / **Solicitar compra** (solicitantes).
+- Quem pede informa o item, quantidade, setor, urgência, link/referência (opcional) e o **motivo**.
+- Etapas: Pedido → Aprovado → Comprado → Entregue (ou Recusado/Cancelado). Quem pediu acompanha cada etapa, com previsão de chegada e recado das responsáveis.
+- Editores aprovam/recusam, marcam como comprada e entregue; cada passo fica no histórico do pedido.
+- Dados na coleção `compras` (tabela `documentos`). Solicitante só cria pedido próprio com status `pendente` e só lê os próprios.
