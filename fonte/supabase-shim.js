@@ -179,13 +179,14 @@ function msgCodigo(res){
 function telaCadastro(){
   var card=telaBase();
   card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Crie o seu login. Se o sistema ainda não tem nenhum responsável, você será o primeiro editor e não precisa de código. Caso contrário, informe o código de acesso que o setor passou para você."));
-  var f=h("form","display:flex;flex-direction:column;gap:12px"), em=h("input",INP), s1=h("input",INP), s2=h("input",INP), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  var f=h("form","display:flex;flex-direction:column;gap:12px"), nm=h("input",INP), em=h("input",INP), s1=h("input",INP), s2=h("input",INP), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  nm.type="text"; nm.placeholder="Seu nome completo"; nm.autocomplete="name"; nm.required=true; nm.minLength=3; nm.setAttribute("aria-label","Seu nome completo");
   em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.setAttribute("aria-label","E-mail");
   s1.type="password"; s1.placeholder="Crie uma senha (mínimo 8 caracteres)"; s1.autocomplete="new-password"; s1.required=true; s1.minLength=8; s1.setAttribute("aria-label","Senha");
   s2.type="password"; s2.placeholder="Repita a senha"; s2.autocomplete="new-password"; s2.required=true; s2.setAttribute("aria-label","Repita a senha");
   cd.type="text"; cd.placeholder="Código de acesso (vazio no primeiro acesso)"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.setAttribute("aria-label","Código de acesso");
   var bt=h("button",BTN1,"Criar meu login"); bt.type="submit";
-  [em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
+  [nm,em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
   var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Já tenho login: voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
   f.onsubmit=async function(ev){
     ev.preventDefault(); msg.style.color="#c0392b"; msg.textContent="";
@@ -193,7 +194,7 @@ function telaCadastro(){
     if(s1.value!==s2.value){ msg.textContent="As duas senhas não são iguais."; return; }
     bt.disabled=true;
     try{
-      var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value});
+      var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value,options:{data:{nome:nm.value.trim()}}});
       if(r.error){
         var m=r.error.message||"";
         msg.textContent=/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/rate limit|too many|seconds/i.test(m)?"O sistema de e-mail do cadastro está no limite agora. Avise o responsável do setor; não é problema da sua internet.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
@@ -209,7 +210,7 @@ function telaCadastro(){
       telaSemAcesso(usuario.email,msgCodigo(res)+" Seu login foi criado: digite o código de novo abaixo.");
     }catch(e){ msg.textContent="Não foi possível concluir. Confira a internet e tente de novo."; bt.disabled=false; }
   };
-  setTimeout(function(){ em.focus(); },50);
+  setTimeout(function(){ nm.focus(); },50);
 }
 function telaErro(t){
   var card=telaBase(); card.appendChild(h("p","margin:0;color:#c0392b;font-size:.95rem",t));
@@ -282,14 +283,14 @@ function criarBarra(){
   function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
   lk("Sugerir melhoria",telaSugestao);
   if(papel==="editor") lk("Ver sugestões",telaSugestoes);
-  lk("Backup",backup);
+  if(papel!=="solicitante") lk("Backup",backup);
   if(papel==="editor") lk("Importar",importar);
   lk("Sair",async function(){ await sb.auth.signOut(); location.reload(); });
   document.body.appendChild(barra);
 }
 function atualizarBarra(){
   if(!barraTxt) return;
-  barraTxt.textContent=(usuario&&usuario.email||"")+" · "+(papel==="editor"?"editor":"somente leitura")+(salvoEm?" · salvo às "+String(salvoEm.getHours()).padStart(2,"0")+":"+String(salvoEm.getMinutes()).padStart(2,"0"):"");
+  barraTxt.textContent=(usuario&&usuario.email||"")+" · "+(papel==="editor"?"editor":papel==="solicitante"?"solicitante":"somente leitura")+(salvoEm?" · salvo às "+String(salvoEm.getHours()).padStart(2,"0")+":"+String(salvoEm.getMinutes()).padStart(2,"0"):"");
 }
 function baixarBlob(nome,blob){ var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1000); }
 function backup(){
@@ -332,7 +333,7 @@ sb.auth.onAuthStateChange(function(ev){ if(ev==="PASSWORD_RECOVERY") recuperando
 
 window.claude={use:async function(n){
   if(n==="db"){ await pronto; return dbApi; }
-  if(n==="user") return {can:async function(){ return papel==="editor"; }};
+  if(n==="user") return {can:async function(){ return papel==="editor"; }, papel:papel, id:usuario&&usuario.id, email:usuario&&usuario.email, nome:(usuario&&usuario.user_metadata&&usuario.user_metadata.nome)||""};
   if(n==="downloads") return {save:async function(o){ baixarBlob(o.filename,o.data); }};
   return null;
 }};

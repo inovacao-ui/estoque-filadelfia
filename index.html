@@ -238,7 +238,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
   <div class="wrap">
     <div class="brand">
       <h1>Estoque do escritório</h1>
-      <p>Material de escritório · Copa e café · Limpeza · Informática</p>
+      <p id="subtitulo">Material de escritório · Copa e café · Limpeza · Informática</p>
     </div>
     <div class="quick">
       <button class="btn primary" id="btnEntrada" type="button">+ Registrar entrada</button>
@@ -542,7 +542,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
     </div>
     <div class="itens" id="qItens" aria-live="polite"></div>
     <div><button type="button" class="btn small" id="qAdd">+ Adicionar item</button></div>
-    <label class="f">Para que precisa (opcional)<input type="text" id="qObs" autocomplete="off"></label>
+    <label class="f">Motivo da solicitação (obrigatório)<input type="text" id="qObs" autocomplete="off" placeholder="Ex.: acabou a caneta azul da minha mesa"></label>
     <p class="err-msg" id="qErro" role="alert"></p>
     <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="qCancelar">Cancelar</button><button type="submit" class="btn primary" id="qSalvar">Enviar pedido</button></div>
   </form>
@@ -875,13 +875,14 @@ function msgCodigo(res){
 function telaCadastro(){
   var card=telaBase();
   card.appendChild(h("p","margin:0;color:#5d6e7b;font-size:.95rem","Crie o seu login. Se o sistema ainda não tem nenhum responsável, você será o primeiro editor e não precisa de código. Caso contrário, informe o código de acesso que o setor passou para você."));
-  var f=h("form","display:flex;flex-direction:column;gap:12px"), em=h("input",INP), s1=h("input",INP), s2=h("input",INP), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  var f=h("form","display:flex;flex-direction:column;gap:12px"), nm=h("input",INP), em=h("input",INP), s1=h("input",INP), s2=h("input",INP), cd=h("input",INP), msg=h("p","margin:0;color:#c0392b;font-size:.9rem;min-height:1.2em");
+  nm.type="text"; nm.placeholder="Seu nome completo"; nm.autocomplete="name"; nm.required=true; nm.minLength=3; nm.setAttribute("aria-label","Seu nome completo");
   em.type="email"; em.placeholder="E-mail"; em.autocomplete="username"; em.required=true; em.setAttribute("aria-label","E-mail");
   s1.type="password"; s1.placeholder="Crie uma senha (mínimo 8 caracteres)"; s1.autocomplete="new-password"; s1.required=true; s1.minLength=8; s1.setAttribute("aria-label","Senha");
   s2.type="password"; s2.placeholder="Repita a senha"; s2.autocomplete="new-password"; s2.required=true; s2.setAttribute("aria-label","Repita a senha");
   cd.type="text"; cd.placeholder="Código de acesso (vazio no primeiro acesso)"; cd.autocomplete="off"; cd.autocapitalize="characters"; cd.setAttribute("aria-label","Código de acesso");
   var bt=h("button",BTN1,"Criar meu login"); bt.type="submit";
-  [em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
+  [nm,em,s1,s2,cd,bt,msg].forEach(function(x){ f.appendChild(x); }); card.appendChild(f);
   var v=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px","Já tenho login: voltar para Entrar"); v.type="button"; v.onclick=function(){ telaLogin(); }; card.appendChild(v);
   f.onsubmit=async function(ev){
     ev.preventDefault(); msg.style.color="#c0392b"; msg.textContent="";
@@ -889,7 +890,7 @@ function telaCadastro(){
     if(s1.value!==s2.value){ msg.textContent="As duas senhas não são iguais."; return; }
     bt.disabled=true;
     try{
-      var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value});
+      var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value,options:{data:{nome:nm.value.trim()}}});
       if(r.error){
         var m=r.error.message||"";
         msg.textContent=/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/rate limit|too many|seconds/i.test(m)?"O sistema de e-mail do cadastro está no limite agora. Avise o responsável do setor; não é problema da sua internet.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
@@ -905,7 +906,7 @@ function telaCadastro(){
       telaSemAcesso(usuario.email,msgCodigo(res)+" Seu login foi criado: digite o código de novo abaixo.");
     }catch(e){ msg.textContent="Não foi possível concluir. Confira a internet e tente de novo."; bt.disabled=false; }
   };
-  setTimeout(function(){ em.focus(); },50);
+  setTimeout(function(){ nm.focus(); },50);
 }
 function telaErro(t){
   var card=telaBase(); card.appendChild(h("p","margin:0;color:#c0392b;font-size:.95rem",t));
@@ -978,14 +979,14 @@ function criarBarra(){
   function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
   lk("Sugerir melhoria",telaSugestao);
   if(papel==="editor") lk("Ver sugestões",telaSugestoes);
-  lk("Backup",backup);
+  if(papel!=="solicitante") lk("Backup",backup);
   if(papel==="editor") lk("Importar",importar);
   lk("Sair",async function(){ await sb.auth.signOut(); location.reload(); });
   document.body.appendChild(barra);
 }
 function atualizarBarra(){
   if(!barraTxt) return;
-  barraTxt.textContent=(usuario&&usuario.email||"")+" · "+(papel==="editor"?"editor":"somente leitura")+(salvoEm?" · salvo às "+String(salvoEm.getHours()).padStart(2,"0")+":"+String(salvoEm.getMinutes()).padStart(2,"0"):"");
+  barraTxt.textContent=(usuario&&usuario.email||"")+" · "+(papel==="editor"?"editor":papel==="solicitante"?"solicitante":"somente leitura")+(salvoEm?" · salvo às "+String(salvoEm.getHours()).padStart(2,"0")+":"+String(salvoEm.getMinutes()).padStart(2,"0"):"");
 }
 function baixarBlob(nome,blob){ var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1000); }
 function backup(){
@@ -1028,7 +1029,7 @@ sb.auth.onAuthStateChange(function(ev){ if(ev==="PASSWORD_RECOVERY") recuperando
 
 window.claude={use:async function(n){
   if(n==="db"){ await pronto; return dbApi; }
-  if(n==="user") return {can:async function(){ return papel==="editor"; }};
+  if(n==="user") return {can:async function(){ return papel==="editor"; }, papel:papel, id:usuario&&usuario.id, email:usuario&&usuario.email, nome:(usuario&&usuario.user_metadata&&usuario.user_metadata.nome)||""};
   if(n==="downloads") return {save:async function(o){ baixarBlob(o.filename,o.data); }};
   return null;
 }};
@@ -1083,6 +1084,8 @@ var invs = [];          // inventários: {id, data, responsavel, contados, diver
 var saldoDe = {};      // produtoId -> saldo
 var view = "painel";
 var podeEscrever = true;
+var SOLIC = false, meuId = "", meuNome = "";   // solicitante: só pede material (escritório e informática)
+var REQ_CATS = ["escritorio","informatica"];     // categorias que podem ser pedidas
 
 /* ---------- utilidades ---------- */
 function $(id){ return document.getElementById(id); }
@@ -1103,7 +1106,7 @@ function catDe(id){ for(var i=0;i<CATS.length;i++) if(CATS[i].id===id) return CA
 function novoId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function prodPorId(id){ for(var i=0;i<produtos.length;i++) if(produtos[i].id===id) return produtos[i]; return null; }
 function toast(msg){ var t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(function(){t.hidden=true;},3200); }
-function nomeSalvo(){ try{ return localStorage.getItem("estoque_nome")||""; }catch(e){ return ""; } }
+function nomeSalvo(){ if(meuNome) return meuNome; try{ return localStorage.getItem("estoque_nome")||""; }catch(e){ return ""; } }
 function salvarNome(n){ try{ localStorage.setItem("estoque_nome",n); }catch(e){} }
 function empresaSalva(){ try{ var v=localStorage.getItem("estoque_empresa"); if(v&&EMPRESAS.some(function(e){return e.id===v;})) return v; }catch(e){} return "filadelfia"; }
 function salvarEmpresa(v){ try{ localStorage.setItem("estoque_empresa",v); }catch(e){} }
@@ -1219,9 +1222,16 @@ async function iniciar(){
   }
   try{
     var u = await window.claude.use("user");
+    if(u){ meuId=u.id||""; meuNome=u.nome||""; SOLIC=(u.papel==="solicitante"); }
     if(u && u.can){ var c=await u.can("data.write"); if(c===false) podeEscrever=false; }
   }catch(e){}
-  if(!podeEscrever){
+  if(SOLIC){
+    document.querySelector("nav.tabs").hidden=true;
+    ["btnEntrada","btnSaida"].forEach(function(i){ var b=$(i); if(b) b.hidden=true; });
+    view="requisicoes"; $("qSt").value="";
+    $("subtitulo").textContent="Solicitação de material de escritório e informática";
+    var hp=document.querySelector("#view-requisicoes .help"); if(hp) hp.textContent="Peça o material que precisa e escreva o motivo. Os responsáveis aprovam e dão baixa no estoque. Aqui fica o histórico dos seus pedidos.";
+  }else if(!podeEscrever){
     mostrarErro("Você pode ver o estoque, mas não registrar movimentos. Peça ao responsável para liberar o seu acesso como editor.");
     ["btnEntrada","btnSaida"].forEach(function(i){$(i).disabled=true;});
   }
@@ -1258,6 +1268,7 @@ function aoMudarDados(){
 
 /* ---------- navegação ---------- */
 function irPara(v){
+  if(SOLIC) v="requisicoes";
   view=v;
   document.querySelectorAll("nav.tabs button").forEach(function(b){ b.setAttribute("aria-selected", b.dataset.view===v?"true":"false"); });
   document.querySelectorAll(".view").forEach(function(s){ s.hidden = (s.id!=="view-"+v) || !pronto(); });
@@ -1707,10 +1718,11 @@ $("btnCopiarCompras").addEventListener("click",async function(){
 
 /* ---------- diálogo de movimento ---------- */
 function fecharDlg(d){ if(d.open) d.close(); }
-function preencherProdutos(sel,idSel){
+function preencherProdutos(sel,idSel,cats){
   clear(sel);
   var o=el("option",null,"Escolha o produto…"); o.value=""; sel.appendChild(o);
   CATS.forEach(function(c){
+    if(cats && cats.indexOf(c.id)<0) return;
     var it=ativos().filter(function(p){return p.categoria===c.id;}).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");});
     if(!it.length) return;
     var g=document.createElement("optgroup"); g.label=c.nome;
@@ -2435,7 +2447,7 @@ var qSeq=0;
 function novaLinhaReq(prodId){
   var n=++qSeq, row=el("div","item-row req-row"); row.dataset.n=n;
   var lp=el("label","f prod"); lp.appendChild(document.createTextNode("Produto"));
-  var sp=el("select"); sp.id="qProd"+n; lp.appendChild(sp); preencherProdutos(sp,prodId);
+  var sp=el("select"); sp.id="qProd"+n; lp.appendChild(sp); preencherProdutos(sp,prodId,REQ_CATS);
   var lq=el("label","f"); lq.appendChild(document.createTextNode("Quantidade"));
   var iq=el("input"); iq.type="number"; iq.id="qQtd"+n; iq.min="0"; iq.step="any"; iq.inputMode="decimal"; iq.placeholder="0"; lq.appendChild(iq);
   var rm=el("button","btn small rm","Remover"); rm.type="button";
@@ -2443,9 +2455,9 @@ function novaLinhaReq(prodId){
   [lp,lq,rm].forEach(function(c){ row.appendChild(c); }); $("qItens").appendChild(row); return row;
 }
 function abrirReq(){
-  if(!podeEscrever||!pronto()) return;
+  if(!(podeEscrever||SOLIC)||!pronto()) return;
   atualizarSugestoes(); clear($("qItens")); novaLinhaReq();
-  $("qNome").value=nomeSalvo(); try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
+  $("qNome").value=nomeSalvo(); $("qNome").readOnly=!!meuNome; try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
   $("qObs").value=""; $("qErro").textContent=""; $("dlgReq").showModal(); $("qNome").focus();
 }
 $("btnReq").addEventListener("click",abrirReq);
@@ -2456,6 +2468,8 @@ $("formReq").addEventListener("submit",async function(ev){
   var nome=$("qNome").value.trim(), setor=$("qSetor").value.trim(), erro=$("qErro");
   if(!nome){ erro.textContent="Informe seu nome."; return; }
   if(!setor){ erro.textContent="Informe o setor."; return; }
+  var motivo=$("qObs").value.trim();
+  if(motivo.length<5){ erro.textContent="Escreva o motivo da solicitação."; return; }
   var itens=[], idx={}, rows=[].slice.call(document.querySelectorAll("#qItens .item-row"));
   for(var i=0;i<rows.length;i++){
     var n=rows[i].dataset.n, p=prodPorId($("qProd"+n).value), q=parseNum($("qQtd"+n).value);
@@ -2465,7 +2479,7 @@ $("formReq").addEventListener("submit",async function(ev){
   }
   salvando=true; $("qSalvar").disabled=true;
   try{
-    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:itens,obs:$("qObs").value.trim(),status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
+    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:itens,obs:motivo,motivo:motivo,userId:meuId,status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
     salvarNome(nome); try{ localStorage.setItem("estoque_setor",setor); }catch(e){}
     fecharDlg($("dlgReq")); toast("Pedido enviado para aprovação.");
   }catch(e){ erro.textContent=erroDb(e); }
@@ -2484,15 +2498,16 @@ function renderRequisicoes(){
     (r.itens||[]).forEach(function(it){
       var p=prodPorId(it.produtoId), row=el("div","rep-row");
       var a=el("div"); a.appendChild(el("div","n",p?p.nome:"(produto removido)"));
-      if(p && r.status==="pendente"){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
+      if(p && r.status==="pendente" && !SOLIC){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
       row.appendChild(a); row.appendChild(el("div","buy num",fmtN(it.qtd)+" "+(p?p.unidade:""))); box.appendChild(row);
     });
     card.appendChild(box);
-    if(r.obs) card.appendChild(el("div","prod-sub","Para: "+r.obs));
-    if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+". As saídas já foram registradas."));
+    if(r.obs) card.appendChild(el("div","prod-sub","Motivo: "+r.obs));
+    if(r.criadoEm) card.appendChild(el("div","prod-sub","Pedido registrado em "+new Date(r.criadoEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"."));
+    if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+(SOLIC?". Pode retirar o material.":". As saídas já foram registradas.")));
     if(r.status==="recusada") card.appendChild(el("div","prod-sub","Recusada por "+r.decididoPor+": "+(r.motivoRecusa||"sem motivo informado")));
     if(r.status==="cancelada") card.appendChild(el("div","prod-sub","Cancelado por "+(r.decididoPor||"o solicitante")+"."));
-    if(r.status==="pendente"){
+    if(r.status==="pendente" && !SOLIC){
       var ac=el("div","req-acoes");
       function bt(txt,cls,acao){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.disabled=!podeEscrever; b.addEventListener("click",function(){ abrirDec(r,acao); }); ac.appendChild(b); }
       bt("Aprovar e dar baixa","primary","aprovar"); bt("Recusar","danger","recusar"); bt("Cancelar pedido","","cancelar");

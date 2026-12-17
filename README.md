@@ -79,3 +79,21 @@ Depois a pessoa entra com a senha temporária.
 ## Sugestões de melhoria
 
 Todo usuário com acesso vê **Sugerir melhoria** no rodapé: escolhe o tipo (problema, ideia, outro), descreve e envia. Os editores veem **Ver sugestões** no rodapé, podem marcar como resolvida, reabrir ou apagar. Os dados ficam na tabela `sugestoes` do Supabase (Table Editor).
+
+## Requisições de material (protótipo)
+
+Papel novo: **solicitante**. A pessoa cria o login (nome completo, e-mail, senha e o código de solicitante) e vê só a tela de requisições:
+- escolhe produtos de **escritório e informática** (lista em `REQ_CATS` no `fonte/app-base.html`), informa quantidade, setor e o **motivo** (obrigatório);
+- acompanha o **histórico dos próprios pedidos** (data/hora, status, quem aprovou ou recusou e o motivo da recusa).
+
+Quem aprova e dá baixa no estoque são os **editores**. Ao aprovar, as saídas são registradas em nome de quem pediu e o saldo baixa na hora. A recusa exige motivo. Tudo fica registrado na coleção `requisicoes`.
+
+Segurança no banco (RLS): o solicitante só lê produtos de escritório/informática e os próprios pedidos; só consegue inserir pedido novo, em seu nome, pendente e com motivo; não vê saldos, movimentações nem outros pedidos e não altera nada depois de enviar.
+
+Trocar o código de solicitante (no SQL Editor; o código nunca é guardado, só o hash):
+
+```sql
+update public.convites
+set codigo_hash = encode(extensions.digest(upper(trim('SOLI-NOVO-CODIGO')),'sha256'),'hex')
+where papel = 'solicitante';
+```

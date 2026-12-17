@@ -125,3 +125,9 @@ create policy "editores atualizam" on public.sugestoes for update to authenticat
   with check (exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'));
 create policy "editores apagam" on public.sugestoes for delete to authenticated
   using (exists (select 1 from public.usuarios_estoque u where u.user_id = (select auth.uid()) and u.papel = 'editor'));
+
+-- Papel "solicitante" (requisições de material)
+-- usuarios_estoque.papel e convites.papel aceitam: editor | leitor | solicitante
+-- "editores e leitores leem": veem tudo
+-- "solicitantes leem o permitido": produtos de escritorio/informatica e os próprios pedidos (dados->>'userId')
+-- "solicitantes enviam pedido": insert em colecao='requisicoes', userId = auth.uid(), status='pendente', motivo >= 5 caracteres

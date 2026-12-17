@@ -233,7 +233,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
   <div class="wrap">
     <div class="brand">
       <h1>Estoque do escritório</h1>
-      <p>Material de escritório · Copa e café · Limpeza · Informática</p>
+      <p id="subtitulo">Material de escritório · Copa e café · Limpeza · Informática</p>
     </div>
     <div class="quick">
       <button class="btn primary" id="btnEntrada" type="button">+ Registrar entrada</button>
@@ -537,7 +537,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
     </div>
     <div class="itens" id="qItens" aria-live="polite"></div>
     <div><button type="button" class="btn small" id="qAdd">+ Adicionar item</button></div>
-    <label class="f">Para que precisa (opcional)<input type="text" id="qObs" autocomplete="off"></label>
+    <label class="f">Motivo da solicitação (obrigatório)<input type="text" id="qObs" autocomplete="off" placeholder="Ex.: acabou a caneta azul da minha mesa"></label>
     <p class="err-msg" id="qErro" role="alert"></p>
     <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="qCancelar">Cancelar</button><button type="submit" class="btn primary" id="qSalvar">Enviar pedido</button></div>
   </form>
@@ -735,6 +735,8 @@ var invs = [];          // inventários: {id, data, responsavel, contados, diver
 var saldoDe = {};      // produtoId -> saldo
 var view = "painel";
 var podeEscrever = true;
+var SOLIC = false, meuId = "", meuNome = "";   // solicitante: só pede material (escritório e informática)
+var REQ_CATS = ["escritorio","informatica"];     // categorias que podem ser pedidas
 
 /* ---------- utilidades ---------- */
 function $(id){ return document.getElementById(id); }
@@ -755,7 +757,7 @@ function catDe(id){ for(var i=0;i<CATS.length;i++) if(CATS[i].id===id) return CA
 function novoId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function prodPorId(id){ for(var i=0;i<produtos.length;i++) if(produtos[i].id===id) return produtos[i]; return null; }
 function toast(msg){ var t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(function(){t.hidden=true;},3200); }
-function nomeSalvo(){ try{ return localStorage.getItem("estoque_nome")||""; }catch(e){ return ""; } }
+function nomeSalvo(){ if(meuNome) return meuNome; try{ return localStorage.getItem("estoque_nome")||""; }catch(e){ return ""; } }
 function salvarNome(n){ try{ localStorage.setItem("estoque_nome",n); }catch(e){} }
 function empresaSalva(){ try{ var v=localStorage.getItem("estoque_empresa"); if(v&&EMPRESAS.some(function(e){return e.id===v;})) return v; }catch(e){} return "filadelfia"; }
 function salvarEmpresa(v){ try{ localStorage.setItem("estoque_empresa",v); }catch(e){} }
@@ -871,9 +873,16 @@ async function iniciar(){
   }
   try{
     var u = await window.claude.use("user");
+    if(u){ meuId=u.id||""; meuNome=u.nome||""; SOLIC=(u.papel==="solicitante"); }
     if(u && u.can){ var c=await u.can("data.write"); if(c===false) podeEscrever=false; }
   }catch(e){}
-  if(!podeEscrever){
+  if(SOLIC){
+    document.querySelector("nav.tabs").hidden=true;
+    ["btnEntrada","btnSaida"].forEach(function(i){ var b=$(i); if(b) b.hidden=true; });
+    view="requisicoes"; $("qSt").value="";
+    $("subtitulo").textContent="Solicitação de material de escritório e informática";
+    var hp=document.querySelector("#view-requisicoes .help"); if(hp) hp.textContent="Peça o material que precisa e escreva o motivo. Os responsáveis aprovam e dão baixa no estoque. Aqui fica o histórico dos seus pedidos.";
+  }else if(!podeEscrever){
     mostrarErro("Você pode ver o estoque, mas não registrar movimentos. Peça acesso de colaborador ao responsável.");
     ["btnEntrada","btnSaida"].forEach(function(i){$(i).disabled=true;});
   }
@@ -910,6 +919,7 @@ function aoMudarDados(){
 
 /* ---------- navegação ---------- */
 function irPara(v){
+  if(SOLIC) v="requisicoes";
   view=v;
   document.querySelectorAll("nav.tabs button").forEach(function(b){ b.setAttribute("aria-selected", b.dataset.view===v?"true":"false"); });
   document.querySelectorAll(".view").forEach(function(s){ s.hidden = (s.id!=="view-"+v) || !pronto(); });
@@ -1359,10 +1369,11 @@ $("btnCopiarCompras").addEventListener("click",async function(){
 
 /* ---------- diálogo de movimento ---------- */
 function fecharDlg(d){ if(d.open) d.close(); }
-function preencherProdutos(sel,idSel){
+function preencherProdutos(sel,idSel,cats){
   clear(sel);
   var o=el("option",null,"Escolha o produto…"); o.value=""; sel.appendChild(o);
   CATS.forEach(function(c){
+    if(cats && cats.indexOf(c.id)<0) return;
     var it=ativos().filter(function(p){return p.categoria===c.id;}).sort(function(a,b){return a.nome.localeCompare(b.nome,"pt-BR");});
     if(!it.length) return;
     var g=document.createElement("optgroup"); g.label=c.nome;
@@ -2087,7 +2098,7 @@ var qSeq=0;
 function novaLinhaReq(prodId){
   var n=++qSeq, row=el("div","item-row req-row"); row.dataset.n=n;
   var lp=el("label","f prod"); lp.appendChild(document.createTextNode("Produto"));
-  var sp=el("select"); sp.id="qProd"+n; lp.appendChild(sp); preencherProdutos(sp,prodId);
+  var sp=el("select"); sp.id="qProd"+n; lp.appendChild(sp); preencherProdutos(sp,prodId,REQ_CATS);
   var lq=el("label","f"); lq.appendChild(document.createTextNode("Quantidade"));
   var iq=el("input"); iq.type="number"; iq.id="qQtd"+n; iq.min="0"; iq.step="any"; iq.inputMode="decimal"; iq.placeholder="0"; lq.appendChild(iq);
   var rm=el("button","btn small rm","Remover"); rm.type="button";
@@ -2095,9 +2106,9 @@ function novaLinhaReq(prodId){
   [lp,lq,rm].forEach(function(c){ row.appendChild(c); }); $("qItens").appendChild(row); return row;
 }
 function abrirReq(){
-  if(!podeEscrever||!pronto()) return;
+  if(!(podeEscrever||SOLIC)||!pronto()) return;
   atualizarSugestoes(); clear($("qItens")); novaLinhaReq();
-  $("qNome").value=nomeSalvo(); try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
+  $("qNome").value=nomeSalvo(); $("qNome").readOnly=!!meuNome; try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
   $("qObs").value=""; $("qErro").textContent=""; $("dlgReq").showModal(); $("qNome").focus();
 }
 $("btnReq").addEventListener("click",abrirReq);
@@ -2108,6 +2119,8 @@ $("formReq").addEventListener("submit",async function(ev){
   var nome=$("qNome").value.trim(), setor=$("qSetor").value.trim(), erro=$("qErro");
   if(!nome){ erro.textContent="Informe seu nome."; return; }
   if(!setor){ erro.textContent="Informe o setor."; return; }
+  var motivo=$("qObs").value.trim();
+  if(motivo.length<5){ erro.textContent="Escreva o motivo da solicitação."; return; }
   var itens=[], idx={}, rows=[].slice.call(document.querySelectorAll("#qItens .item-row"));
   for(var i=0;i<rows.length;i++){
     var n=rows[i].dataset.n, p=prodPorId($("qProd"+n).value), q=parseNum($("qQtd"+n).value);
@@ -2117,7 +2130,7 @@ $("formReq").addEventListener("submit",async function(ev){
   }
   salvando=true; $("qSalvar").disabled=true;
   try{
-    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:itens,obs:$("qObs").value.trim(),status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
+    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:itens,obs:motivo,motivo:motivo,userId:meuId,status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
     salvarNome(nome); try{ localStorage.setItem("estoque_setor",setor); }catch(e){}
     fecharDlg($("dlgReq")); toast("Pedido enviado para aprovação.");
   }catch(e){ erro.textContent=erroDb(e); }
@@ -2136,15 +2149,16 @@ function renderRequisicoes(){
     (r.itens||[]).forEach(function(it){
       var p=prodPorId(it.produtoId), row=el("div","rep-row");
       var a=el("div"); a.appendChild(el("div","n",p?p.nome:"(produto removido)"));
-      if(p && r.status==="pendente"){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
+      if(p && r.status==="pendente" && !SOLIC){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
       row.appendChild(a); row.appendChild(el("div","buy num",fmtN(it.qtd)+" "+(p?p.unidade:""))); box.appendChild(row);
     });
     card.appendChild(box);
-    if(r.obs) card.appendChild(el("div","prod-sub","Para: "+r.obs));
-    if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+". As saídas já foram registradas."));
+    if(r.obs) card.appendChild(el("div","prod-sub","Motivo: "+r.obs));
+    if(r.criadoEm) card.appendChild(el("div","prod-sub","Pedido registrado em "+new Date(r.criadoEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"."));
+    if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+(SOLIC?". Pode retirar o material.":". As saídas já foram registradas.")));
     if(r.status==="recusada") card.appendChild(el("div","prod-sub","Recusada por "+r.decididoPor+": "+(r.motivoRecusa||"sem motivo informado")));
     if(r.status==="cancelada") card.appendChild(el("div","prod-sub","Cancelado por "+(r.decididoPor||"o solicitante")+"."));
-    if(r.status==="pendente"){
+    if(r.status==="pendente" && !SOLIC){
       var ac=el("div","req-acoes");
       function bt(txt,cls,acao){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.disabled=!podeEscrever; b.addEventListener("click",function(){ abrirDec(r,acao); }); ac.appendChild(b); }
       bt("Aprovar e dar baixa","primary","aprovar"); bt("Recusar","danger","recusar"); bt("Cancelar pedido","","cancelar");
