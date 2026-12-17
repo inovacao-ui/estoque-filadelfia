@@ -988,7 +988,7 @@ function telaSemAcesso(email,msgInicial){
   f.appendChild(cd); f.appendChild(bt); f.appendChild(msg); card.appendChild(f);
   f.onsubmit=async function(ev){
     ev.preventDefault(); bt.disabled=true; msg.textContent="";
-    try{ var res=await resgatar(cd.value); if(res==="editor"||res==="leitor"){ await iniciarSessao(); return; } msg.textContent=msgCodigo(res); }
+    try{ var res=await resgatar(cd.value); if(res==="editor"||res==="leitor"||res==="solicitante"){ await iniciarSessao(); return; } msg.textContent=msgCodigo(res); }
     catch(e){ msg.textContent="Não foi possível verificar o código. Confira a internet."; }
     bt.disabled=false;
   };
@@ -1034,7 +1034,7 @@ function telaCadastro(){
       }
       usuario=r.data.session.user;
       var res=await resgatar(cd.value);
-      if(res==="editor"||res==="leitor"){ await iniciarSessao(); return; }
+      if(res==="editor"||res==="leitor"||res==="solicitante"){ await iniciarSessao(); return; }
       telaSemAcesso(usuario.email,msgCodigo(res)+" Seu login foi criado: digite o código de novo abaixo.");
     }catch(e){ msg.textContent="Não foi possível concluir. Confira a internet e tente de novo."; bt.disabled=false; }
   };
