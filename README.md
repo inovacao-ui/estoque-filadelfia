@@ -120,3 +120,6 @@ Para material que **não está no controle de estoque**. Aba **Compras** (editor
 
 ### Pedido de cancelamento
 Quem pediu usa **Solicitar cancelamento** (com motivo) em compras abertas e requisições pendentes. O banco recebe isso pela função `solicitar_cancelamento` (só o dono do pedido, uma vez por vez). Editores veem uma faixa "🔔 Cancelamento solicitado" no topo do site e um destaque no cartão, e decidem: **Aceitar e cancelar** ou **Manter o pedido** (quem pediu vê a resposta e pode pedir de novo).
+
+### Ilustrações dos produtos
+Enquanto não há fotos reais, cada produto de escritório e informática usa uma ilustração (pasta `fotos/`, gerada por `fonte/gerar_fotos.py` no padrão de cores da Filadélfia). Para trocar por uma foto real, use **Requisições > Fotos dos produtos**: a foto enviada substitui a ilustração.
