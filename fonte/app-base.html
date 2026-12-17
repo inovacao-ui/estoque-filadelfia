@@ -244,6 +244,10 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 .cat-item .cn{font-weight:600;font-size:.88rem;line-height:1.25}
 .cat-item[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
 .cat-item[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:6px;background:var(--accent);color:var(--accent-ink);width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700}
+.aviso-canc{background:var(--warn-soft);border-bottom:1px solid var(--warn);padding:10px 16px;font-size:.92rem;cursor:pointer;text-align:center}
+.aviso-canc strong{margin-right:6px}
+.canc-box{border:1px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.9rem}
+.canc-box strong{display:block;margin-bottom:2px}
 .cp-etapas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
 .cp-et{font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line,#d5dce8);color:var(--muted,#667);background:transparent}
 .cp-et.ok{background:#e4f6ec;border-color:#9bd5b3;color:#17613a}
@@ -289,6 +293,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
   </div>
 </nav>
 
+<div id="avisoCanc" class="aviso-canc no-print" role="status" hidden></div>
 <main class="wrap">
   <div class="banner err" id="bnErro" hidden></div>
   <div class="banner" id="bnExemplo" hidden>
@@ -634,6 +639,17 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
     <label class="f" id="dMotW">Motivo da recusa<input type="text" id="dMotivo" autocomplete="off" placeholder="Ex.: sem estoque, compra prevista para a semana que vem"></label>
     <p class="err-msg" id="dErro" role="alert"></p>
     <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="dCancelar">Voltar</button><button type="submit" class="btn primary" id="dSim">Confirmar</button></div>
+  </form>
+</dialog>
+
+<!-- Diálogo: solicitar cancelamento (quem pediu) -->
+<dialog id="dlgCanc" aria-labelledby="ccTitulo">
+  <form method="dialog" id="formCanc" novalidate>
+    <h2 id="ccTitulo">Solicitar cancelamento</h2>
+    <p class="hint" id="ccTexto"></p>
+    <label class="f">Por que quer cancelar?<textarea id="ccMotivo" placeholder="Ex.: não preciso mais, pedi por engano"></textarea></label>
+    <p class="err-msg" id="ccErro" role="alert"></p>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="ccVoltar">Voltar</button><button type="submit" class="btn primary" id="ccEnviar">Enviar pedido de cancelamento</button></div>
   </form>
 </dialog>
 
@@ -1062,6 +1078,9 @@ function renderBadge(){
   var q=requisicoes.filter(function(r){return r.status==="pendente";}).length;
   var b3=$("badgeReq"); b3.hidden=!q; b3.textContent=q;
   var qc=compras.filter(function(r){return SOLIC?(r.status==="aprovada"||r.status==="comprada"||r.status==="entregue"&&false):(r.status==="pendente"||r.status==="aprovada");}).length;
+  var nc=SOLIC?[]:requisicoes.filter(function(r){return r.status==="pendente"&&cancAberto(r);}).map(function(r){return ["requisicoes",r];}).concat(compras.filter(function(r){return (r.status==="pendente"||r.status==="aprovada"||r.status==="comprada")&&cancAberto(r);}).map(function(r){return ["compras",r];}));
+  var av=$("avisoCanc"); av.hidden=!nc.length; clear(av);
+  if(nc.length){ av.appendChild(el("strong",null,"🔔 Cancelamento solicitado")); av.appendChild(document.createTextNode(nc.length+(nc.length===1?" pedido aguarda sua decisão. ":" pedidos aguardam sua decisão. ")+"Toque para ver.")); av._alvo=nc[0][0]; }
   var b4=$("badgeCompras"); b4.hidden=!qc||SOLIC; b4.textContent=qc;
   var n=ativos().filter(function(p){var s=situacao(p);return s==="zero"||s==="low";}).length;
   var b=$("badgeRepor"); b.hidden=!n; b.textContent=n;
@@ -2281,6 +2300,7 @@ function renderRequisicoes(){
     if(r.status==="aprovada") card.appendChild(el("div","prod-sub","Aprovada por "+r.decididoPor+(r.dataDecisao?" em "+fmtData(r.dataDecisao):"")+(SOLIC?". Pode retirar o material.":". As saídas já foram registradas.")));
     if(r.status==="recusada") card.appendChild(el("div","prod-sub","Recusada por "+r.decididoPor+": "+(r.motivoRecusa||"sem motivo informado")));
     if(r.status==="cancelada") card.appendChild(el("div","prod-sub","Cancelado por "+(r.decididoPor||"o solicitante")+"."));
+    blocoCancelamento(card,r,"requisicoes",true,function(){ abrirDec(r,"cancelar"); });
     if(r.status==="pendente" && !SOLIC){
       repeticoesDe(r).forEach(function(x){
         var al=el("div","alerta-rep"); al.appendChild(el("strong",null,"⚠ Atenção: pedido repetido"));
@@ -2683,6 +2703,47 @@ $("btnLimparExemplo").addEventListener("click",function(){
 ["rPer","rDe","rAte","rPes","rTipo","rPrecoProd"].forEach(function(i){ $(i).addEventListener("input",renderRelatorios); });
 
 /* ---------- solicitações de compra (material fora do controle de estoque) ---------- */
+function cancAberto(r){ return r.cancelamentoSolicitado && typeof r.cancelamentoSolicitado==="object"; }
+function blocoCancelamento(card,r,col,podeDecidir,decidir){
+  var abertoSt=col==="compras"?(r.status==="pendente"||r.status==="aprovada"||r.status==="comprada"):r.status==="pendente";
+  if(!abertoSt) return;
+  if(cancAberto(r)){
+    var b=el("div","canc-box");
+    if(SOLIC){ b.appendChild(el("strong",null,"Cancelamento solicitado")); b.appendChild(document.createTextNode("Aguardando as responsáveis. Seu motivo: “"+r.cancelamentoSolicitado.motivo+"”")); }
+    else{
+      b.appendChild(el("strong",null,"🔔 "+r.solicitante+" pediu o cancelamento deste pedido"));
+      b.appendChild(document.createTextNode("Motivo: “"+r.cancelamentoSolicitado.motivo+"” · em "+new Date(r.cancelamentoSolicitado.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})));
+      if(podeEscrever){
+        var ac=el("div","req-acoes");
+        var k=el("button","btn small danger","Aceitar e cancelar o pedido"); k.type="button"; k.addEventListener("click",function(){ decidir(); }); ac.appendChild(k);
+        var m=el("button","btn small","Manter o pedido"); m.type="button"; m.addEventListener("click",async function(){
+          var nome=nomeSalvo(); if(!nome){ nome=(prompt("Seu nome (quem decide):")||"").trim(); if(!nome) return; salvarNome(nome); }
+          try{ await db.collection(col).doc(r.id).update({cancelamentoSolicitado:null,cancelamentoResposta:"Cancelamento não aceito por "+nome+" em "+fmtData(hojeISO())+". O pedido continua."}); toast("Pedido mantido."); }catch(e){ toast(erroDb(e)); }
+        }); ac.appendChild(m); b.appendChild(ac);
+      }
+    }
+    card.appendChild(b);
+  }else{
+    if(r.cancelamentoResposta) card.appendChild(el("div","prod-sub",r.cancelamentoResposta));
+    if(SOLIC){
+      var ab=el("div","req-acoes"), bt=el("button","btn small","Solicitar cancelamento"); bt.type="button"; bt.addEventListener("click",function(){ abrirCanc(col,r); }); ab.appendChild(bt); card.appendChild(ab);
+    }
+  }
+}
+var cancAlvo=null;
+function abrirCanc(col,r){
+  cancAlvo={col:col,r:r}; $("ccTexto").textContent="Pedido: "+(col==="compras"?r.item:((r.itens||[]).map(function(it){ var p=prodPorId(it.produtoId); return p?p.nome:"?"; }).join(", ")))+". As responsáveis vão receber o aviso e decidir.";
+  $("ccMotivo").value=""; $("ccErro").textContent=""; $("dlgCanc").showModal(); $("ccMotivo").focus();
+}
+$("ccVoltar").addEventListener("click",function(){ fecharDlg($("dlgCanc")); });
+$("formCanc").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando||!cancAlvo) return;
+  var mot=$("ccMotivo").value.trim(); if(mot.length<5){ $("ccErro").textContent="Explique o motivo do cancelamento."; return; }
+  salvando=true; $("ccEnviar").disabled=true;
+  try{ await usrApi.pedirCancelamento(cancAlvo.col,cancAlvo.r.id,mot); fecharDlg($("dlgCanc")); toast("Pedido de cancelamento enviado às responsáveis."); renderTudo(); }
+  catch(e){ $("ccErro").textContent=e.message||"Não foi possível enviar."; }
+  finally{ salvando=false; $("ccEnviar").disabled=false; }
+});
 var STATUS_CP={pendente:{t:"Aguardando aprovação",c:"st-low"},aprovada:{t:"Aprovada · será comprada",c:"st-ok"},comprada:{t:"Comprada · a caminho",c:"info"},entregue:{t:"Entregue",c:"st-ok"},recusada:{t:"Recusada",c:"st-zero"},cancelada:{t:"Cancelada",c:"neutral"}};
 var ETAPAS_CP=[["pendente","Pedido"],["aprovada","Aprovado"],["comprada","Comprado"],["entregue","Entregue"]];
 function etapasCompra(r){
@@ -2710,6 +2771,7 @@ function renderCompras(){
     if(r.motivo) card.appendChild(el("div","prod-sub","Motivo: "+r.motivo));
     if(r.link){ var lk=el("div","prod-sub","Referência: "); if(/^https?:\/\//i.test(r.link)){ var a=el("a",null,r.link); a.href=r.link; a.target="_blank"; a.rel="noopener noreferrer"; lk.appendChild(a); } else lk.appendChild(document.createTextNode(r.link)); card.appendChild(lk); }
     var et=etapasCompra(r); if(et) card.appendChild(et);
+    blocoCancelamento(card,r,"compras",true,function(){ abrirCpDec(r,"cancelada"); });
     if(r.criadoEm) card.appendChild(el("div","prod-sub","Registrado em "+new Date(r.criadoEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"."));
     (r.historico||[]).forEach(function(h){
       var t=({aprovada:"Aprovada",recusada:"Recusada",comprada:"Marcada como comprada",entregue:"Entregue"})[h.status]||h.status;
@@ -2720,8 +2782,9 @@ function renderCompras(){
       var ac=el("div","req-acoes");
       function bt(txt,cls,acao){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.addEventListener("click",function(){ abrirCpDec(r,acao); }); ac.appendChild(b); }
       if(r.status==="pendente"){ bt("Aprovar","primary","aprovada"); bt("Recusar","danger","recusada"); }
-      if(r.status==="aprovada"){ bt("Marcar como comprada","primary","comprada"); bt("Cancelar","","cancelada"); }
+      if(r.status==="aprovada"){ bt("Marcar como comprada","primary","comprada"); }
       if(r.status==="comprada"){ bt("Marcar como entregue","primary","entregue"); }
+      bt("Cancelar","","cancelada");
       card.appendChild(ac);
     }
     L.appendChild(card);
@@ -2736,6 +2799,7 @@ function abrirCompra(){
   $("dlgCompra").showModal(); $("cpItem").focus();
 }
 $("btnCompra").addEventListener("click",abrirCompra);
+$("avisoCanc").addEventListener("click",function(){ var v=$("avisoCanc")._alvo||"requisicoes"; if(v==="compras") $("cpSt").value="abertas"; else $("qSt").value="pendente"; irPara(v); });
 $("cpSt").addEventListener("input",renderCompras);
 $("cpCancelar").addEventListener("click",function(){ fecharDlg($("dlgCompra")); });
 $("formCompra").addEventListener("submit",async function(ev){

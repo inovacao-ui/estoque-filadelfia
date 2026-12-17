@@ -117,3 +117,6 @@ Para material que **não está no controle de estoque**. Aba **Compras** (editor
 - Etapas: Pedido → Aprovado → Comprado → Entregue (ou Recusado/Cancelado). Quem pediu acompanha cada etapa, com previsão de chegada e recado das responsáveis.
 - Editores aprovam/recusam, marcam como comprada e entregue; cada passo fica no histórico do pedido.
 - Dados na coleção `compras` (tabela `documentos`). Solicitante só cria pedido próprio com status `pendente` e só lê os próprios.
+
+### Pedido de cancelamento
+Quem pediu usa **Solicitar cancelamento** (com motivo) em compras abertas e requisições pendentes. O banco recebe isso pela função `solicitar_cancelamento` (só o dono do pedido, uma vez por vez). Editores veem uma faixa "🔔 Cancelamento solicitado" no topo do site e um destaque no cartão, e decidem: **Aceitar e cancelar** ou **Manter o pedido** (quem pediu vê a resposta e pode pedir de novo).
