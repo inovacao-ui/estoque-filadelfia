@@ -225,6 +225,23 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 .pill.paid{background:var(--good-soft);color:var(--good)}
 .emp{font-size:.82rem;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.gauge .fill{transition:width .4s ease}}
+
+.thumb{border-radius:10px;background:var(--bg);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none;font-size:1.4rem}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.req-prod{display:flex;gap:10px;align-items:center;min-width:0}
+.cat-h{margin:14px 0 8px;font-size:.9rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.cat-item{position:relative;display:flex;flex-direction:column;gap:6px;text-align:left;padding:8px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
+.cat-item .thumb{width:100%;aspect-ratio:1/1;font-size:2.2rem}
+.cat-item .cn{font-weight:600;font-size:.88rem;line-height:1.25}
+.cat-item[aria-pressed=true]{border-color:#0d6b73;background:var(--good-soft)}
+.cat-item[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:6px;background:#0d6b73;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700}
+.alerta-rep{border:1px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.9rem}
+.alerta-rep strong{display:block;margin-bottom:2px}
+.foto-row{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.foto-row .fn{flex:1;min-width:0;font-weight:600}
+.bal-sol td,.bal-sol th{white-space:normal}
+@media print{.top,nav.tabs,.no-print,.toast,#bnErro,#bnExemplo{display:none!important}}
 </style>
 </head>
 <body>
@@ -248,6 +265,7 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
     <button role="tab" id="tab-estoque" aria-selected="false" data-view="estoque">Estoque <span class="badge" id="badgeRepor" hidden>0</span></button>
     <button role="tab" id="tab-historico" aria-selected="false" data-view="historico">Movimentações</button>
     <button role="tab" id="tab-requisicoes" aria-selected="false" data-view="requisicoes">Requisições <span class="badge info" id="badgeReq" hidden>0</span></button>
+    <button role="tab" id="tab-solicitantes" aria-selected="false" data-view="solicitantes">Por solicitante</button>
     <button role="tab" id="tab-reembolsos" aria-selected="false" data-view="reembolsos">Reembolsos <span class="badge info" id="badgeReemb" hidden>0</span></button>
     <button role="tab" id="tab-balanco" aria-selected="false" data-view="balanco">Balanço do mês</button>
     <button role="tab" id="tab-relatorios" aria-selected="false" data-view="relatorios">Relatórios</button>
@@ -350,10 +368,25 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
     <div class="filters">
       <label class="f">Mostrar<select id="qSt"><option value="pendente">Aguardando aprovação</option><option value="">Todas</option><option value="aprovada">Aprovadas</option><option value="recusada">Recusadas</option></select></label>
       <span class="spacer"></span>
+      <button class="btn no-print" id="btnFotos" type="button">Fotos dos produtos</button>
       <button class="btn primary" id="btnReq" type="button">+ Nova requisição</button>
     </div>
     <div id="qLista"></div>
     <p class="help">Quem precisa de material faz o pedido aqui. Quem aprova confere o estoque e, ao aprovar, as saídas são registradas em nome de quem pediu e o saldo baixa na hora. O consumo por setor aparece em Relatórios.</p>
+  </section>
+
+  <!-- POR SOLICITANTE -->
+  <section class="view" id="view-solicitantes" hidden>
+    <div class="filters no-print">
+      <label class="f">Solicitante<select id="sbPessoa"></select></label>
+      <label class="f">De<input type="date" id="sbDe"></label>
+      <label class="f">Até<input type="date" id="sbAte"></label>
+      <span class="spacer"></span>
+      <button class="btn" id="btnCsvSol" type="button">Baixar (CSV)</button>
+      <button class="btn" id="btnImpSol" type="button">Imprimir</button>
+    </div>
+    <div id="solConteudo"></div>
+    <p class="help no-print">Balancete de cada solicitante: o que pediu, o que foi aprovado ou recusado e quem decidiu. Material de informática não tem validade: quem recebe fica responsável pelo zelo. Pedido repetido do mesmo material em prazo curto gera alerta.</p>
   </section>
 
   <!-- BALANÇO -->
@@ -544,6 +577,28 @@ dialog .hint{color:var(--muted);font-size:.88rem;margin:-6px 0 0}
 </dialog>
 
 <!-- Diálogo: decisão da requisição -->
+<dialog id="dlgCat" aria-labelledby="catTitulo" style="width:min(760px,calc(100vw - 16px))">
+  <form method="dialog" id="formCat" novalidate>
+    <h2 id="catTitulo">O que você precisa?</h2>
+    <p class="hint">Toque nos produtos que quer pedir e explique o motivo.</p>
+    <label class="f">Buscar<input type="search" id="catBusca" autocomplete="off" placeholder="Ex.: caneta, mouse"></label>
+    <div id="catGrid"></div>
+    <p class="prod-sub" id="catCont" aria-live="polite"></p>
+    <label class="f" id="catNomeW">Seu nome<input type="text" id="catNome" autocomplete="name"></label>
+    <label class="f">Setor<input type="text" id="catSetor" list="listaSetores" autocomplete="off" placeholder="Ex.: Fiscal, DP, Recepção"></label>
+    <label class="f">Motivo do pedido (obrigatório)<textarea id="catMotivo" rows="3" placeholder="Explique por que precisa. Ex.: acabou a caneta da minha mesa"></textarea></label>
+    <p class="err-msg" id="catErro" role="alert"></p>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn" id="catCancelar">Cancelar</button><button type="submit" class="btn primary" id="catEnviar">Enviar pedido</button></div>
+  </form>
+</dialog>
+<dialog id="dlgFotos" aria-labelledby="fotosTitulo" style="width:min(560px,calc(100vw - 16px))">
+  <div style="padding:20px">
+    <h2 id="fotosTitulo" style="margin-top:0">Fotos dos produtos</h2>
+    <p class="hint">Estas fotos aparecem para quem faz o pedido. Toque em Foto para tirar ou escolher uma imagem (material de escritório e informática).</p>
+    <div id="fotosLista"></div>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn primary" id="fotosFechar">Fechar</button></div>
+  </div>
+</dialog>
 <dialog id="dlgDec" aria-labelledby="dTitulo">
   <form method="dialog" id="formDec" novalidate>
     <h2 id="dTitulo"></h2>
@@ -873,12 +928,12 @@ async function iniciar(){
   }
   try{
     var u = await window.claude.use("user");
-    if(u){ meuId=u.id||""; meuNome=u.nome||""; SOLIC=(u.papel==="solicitante"); }
+    if(u){ usrApi=u; meuId=u.id||""; meuNome=u.nome||""; SOLIC=(u.papel==="solicitante"); }
     if(u && u.can){ var c=await u.can("data.write"); if(c===false) podeEscrever=false; }
   }catch(e){}
   if(SOLIC){
     document.querySelector("nav.tabs").hidden=true;
-    ["btnEntrada","btnSaida"].forEach(function(i){ var b=$(i); if(b) b.hidden=true; });
+    ["btnEntrada","btnSaida","btnFotos"].forEach(function(i){ var b=$(i); if(b) b.hidden=true; });
     view="requisicoes"; $("qSt").value="";
     $("subtitulo").textContent="Solicitação de material de escritório e informática";
     var hp=document.querySelector("#view-requisicoes .help"); if(hp) hp.textContent="Peça o material que precisa e escreva o motivo. Os responsáveis aprovam e dão baixa no estoque. Aqui fica o histórico dos seus pedidos.";
@@ -915,6 +970,7 @@ function aoMudarDados(){
   renderBadge();
   renderLembrete();
   renderTudo();
+  if($("dlgFotos").open) renderFotos();
 }
 
 /* ---------- navegação ---------- */
@@ -935,6 +991,7 @@ function renderTudo(){
   else if(view==="historico") renderHistorico();
   else if(view==="reembolsos") renderReembolsos();
   else if(view==="requisicoes") renderRequisicoes();
+  else if(view==="solicitantes") renderSolicitantes();
   else if(view==="balanco") renderBalanco();
   else if(view==="relatorios") renderRelatorios();
 }
@@ -2107,6 +2164,7 @@ function novaLinhaReq(prodId){
 }
 function abrirReq(){
   if(!(podeEscrever||SOLIC)||!pronto()) return;
+  if(SOLIC){ abrirCat(); return; }
   atualizarSugestoes(); clear($("qItens")); novaLinhaReq();
   $("qNome").value=nomeSalvo(); $("qNome").readOnly=!!meuNome; try{ $("qSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("qSetor").value=""; }
   $("qObs").value=""; $("qErro").textContent=""; $("dlgReq").showModal(); $("qNome").focus();
@@ -2148,9 +2206,9 @@ function renderRequisicoes(){
     var box=el("div","req-itens rep");
     (r.itens||[]).forEach(function(it){
       var p=prodPorId(it.produtoId), row=el("div","rep-row");
-      var a=el("div"); a.appendChild(el("div","n",p?p.nome:"(produto removido)"));
-      if(p && r.status==="pendente" && !SOLIC){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; a.appendChild(m); }
-      row.appendChild(a); row.appendChild(el("div","buy num",fmtN(it.qtd)+" "+(p?p.unidade:""))); box.appendChild(row);
+      var a=el("div","req-prod"); a.appendChild(miniatura(p,SOLIC?56:44)); var tx=el("div"); tx.appendChild(el("div","n",p?p.nome:"(produto removido)")); a.appendChild(tx);
+      if(p && r.status==="pendente" && !SOLIC){ var falta=it.qtd>saldo(p)+1e-9; var m=el("div","m","Em estoque: "+fmtN(saldo(p))+" "+p.unidade+(falta?" · não é suficiente":"")); if(falta) m.style.color="var(--bad)"; tx.appendChild(m); }
+      row.appendChild(a); if(!SOLIC) row.appendChild(el("div","buy num",fmtN(it.qtd)+" "+(p?p.unidade:""))); box.appendChild(row);
     });
     card.appendChild(box);
     if(r.obs) card.appendChild(el("div","prod-sub","Motivo: "+r.obs));
@@ -2159,6 +2217,11 @@ function renderRequisicoes(){
     if(r.status==="recusada") card.appendChild(el("div","prod-sub","Recusada por "+r.decididoPor+": "+(r.motivoRecusa||"sem motivo informado")));
     if(r.status==="cancelada") card.appendChild(el("div","prod-sub","Cancelado por "+(r.decididoPor||"o solicitante")+"."));
     if(r.status==="pendente" && !SOLIC){
+      repeticoesDe(r).forEach(function(x){
+        var al=el("div","alerta-rep"); al.appendChild(el("strong",null,"⚠ Atenção: pedido repetido"));
+        al.appendChild(document.createTextNode(r.solicitante+" "+(x.o.status==="aprovada"?"já recebeu":"já pediu")+" “"+x.p.nome+"” em "+fmtData(quando(x.o))+" (há "+x.dias+(x.dias===1?" dia":" dias")+"). Alerta para repetição em até "+x.lim+" dias."+(x.p.categoria==="informatica"?" Material de informática: confirme o zelo com o equipamento anterior.":"")));
+        card.appendChild(al);
+      });
       var ac=el("div","req-acoes");
       function bt(txt,cls,acao){ var b=el("button","btn small"+(cls?" "+cls:""),txt); b.type="button"; b.disabled=!podeEscrever; b.addEventListener("click",function(){ abrirDec(r,acao); }); ac.appendChild(b); }
       bt("Aprovar e dar baixa","primary","aprovar"); bt("Recusar","danger","recusar"); bt("Cancelar pedido","","cancelar");
@@ -2210,6 +2273,191 @@ $("formDec").addEventListener("submit",async function(ev){
   }catch(e){ erro.textContent=(feitos?"Foram registradas "+feitos+" de "+r.itens.length+" saídas antes do erro; confira em Movimentações antes de tentar de novo. ":"")+erroDb(e); }
   finally{ salvando=false; $("dSim").disabled=false; }
 });
+
+/* ---------- solicitações: catálogo com fotos, alerta de repetição e balancete por solicitante ---------- */
+var ALERTA_DIAS={escritorio:30, informatica:90};   // prazo (dias) para alertar pedido repetido do mesmo material
+var usrApi=null;
+function nomeCat(id){ for(var i=0;i<CATS.length;i++) if(CATS[i].id===id) return CATS[i].nome; return id||""; }
+function semAcento(t){ return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+function miniatura(p,px){
+  var w=el("div","thumb"+((p&&p.imagem)?"":" sem")); if(px){ w.style.width=px+"px"; w.style.height=px+"px"; } w.setAttribute("aria-hidden","true");
+  if(p&&p.imagem){ var i=document.createElement("img"); i.src=p.imagem; i.alt=""; i.loading="lazy"; w.appendChild(i); }
+  else w.textContent=(p&&p.categoria==="informatica")?"💻":"📎";
+  return w;
+}
+/* catálogo (quem pede) */
+var catSel={};
+function abrirCat(){
+  if(!pronto()) return;
+  catSel={}; $("catBusca").value=""; $("catMotivo").value=""; $("catErro").textContent="";
+  try{ $("catSetor").value=localStorage.getItem("estoque_setor")||""; }catch(e){ $("catSetor").value=""; }
+  $("catNomeW").hidden=!!meuNome; $("catNome").value=nomeSalvo();
+  atualizarSugestoes(); renderCat(); contCat(); $("dlgCat").showModal();
+}
+function contCat(){ var n=Object.keys(catSel).length; $("catCont").textContent=n?(n+(n===1?" produto escolhido.":" produtos escolhidos.")):"Nenhum produto escolhido ainda."; }
+function renderCat(){
+  var g=$("catGrid"); clear(g); var q=semAcento($("catBusca").value.trim()), achou=false;
+  CATS.forEach(function(c){
+    if(REQ_CATS.indexOf(c.id)<0) return;
+    var it=ativos().filter(function(p){ return p.categoria===c.id && (!q||semAcento(p.nome).indexOf(q)>-1); }).sort(function(a,b){ return a.nome.localeCompare(b.nome,"pt-BR"); });
+    if(!it.length) return; achou=true;
+    g.appendChild(el("h3","cat-h",c.nome)); var gr=el("div","cat-grid");
+    it.forEach(function(p){
+      var b=el("button","cat-item"); b.type="button"; b.setAttribute("aria-pressed",catSel[p.id]?"true":"false");
+      b.appendChild(miniatura(p)); b.appendChild(el("span","cn",p.nome));
+      b.addEventListener("click",function(){ if(catSel[p.id]) delete catSel[p.id]; else catSel[p.id]=true; b.setAttribute("aria-pressed",catSel[p.id]?"true":"false"); contCat(); });
+      gr.appendChild(b);
+    });
+    g.appendChild(gr);
+  });
+  if(!achou) g.appendChild(el("div","empty","Nenhum produto encontrado."));
+}
+$("catBusca").addEventListener("input",renderCat);
+$("catCancelar").addEventListener("click",function(){ fecharDlg($("dlgCat")); });
+$("formCat").addEventListener("submit",async function(ev){
+  ev.preventDefault(); if(salvando) return;
+  var erro=$("catErro"), nome=$("catNome").value.trim(), setor=$("catSetor").value.trim(), motivo=$("catMotivo").value.trim(), ids=Object.keys(catSel);
+  if(!ids.length){ erro.textContent="Escolha pelo menos um produto."; return; }
+  if(!nome){ erro.textContent="Informe seu nome."; return; }
+  if(!setor){ erro.textContent="Informe o setor."; return; }
+  if(motivo.length<5){ erro.textContent="Explique o motivo do pedido."; return; }
+  salvando=true; $("catEnviar").disabled=true;
+  try{
+    await db.collection("requisicoes").doc(novoId()).set({solicitante:nome,setor:setor,itens:ids.map(function(id){ return {produtoId:id,qtd:1}; }),obs:motivo,motivo:motivo,userId:meuId,status:"pendente",data:hojeISO(),criadoEm:new Date().toISOString()});
+    salvarNome(nome); try{ localStorage.setItem("estoque_setor",setor); }catch(e){}
+    fecharDlg($("dlgCat")); toast("Pedido enviado para aprovação.");
+  }catch(e){ erro.textContent=erroDb(e); }
+  finally{ salvando=false; $("catEnviar").disabled=false; }
+});
+/* fotos dos produtos (editores) */
+function reduzirImagem(file){
+  return new Promise(function(res,rej){
+    var img=new Image(), url=URL.createObjectURL(file);
+    img.onload=function(){
+      var m=800, k=Math.min(1,m/Math.max(img.width,img.height)), c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k));
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+      c.toBlob(function(b){ b?res(b):rej(new Error("imagem")); },"image/jpeg",0.82);
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error("imagem")); };
+    img.src=url;
+  });
+}
+function renderFotos(){
+  var L=$("fotosLista"); clear(L);
+  REQ_CATS.forEach(function(cid){
+    var it=ativos().filter(function(p){ return p.categoria===cid; }).sort(function(a,b){ return a.nome.localeCompare(b.nome,"pt-BR"); });
+    if(!it.length) return; L.appendChild(el("h3","cat-h",nomeCat(cid)));
+    it.forEach(function(p){
+      var row=el("div","foto-row"); row.appendChild(miniatura(p,56)); row.appendChild(el("div","fn",p.nome));
+      var inp=document.createElement("input"); inp.type="file"; inp.accept="image/*"; inp.hidden=true;
+      var bt=el("button","btn small",p.imagem?"Trocar foto":"Foto"); bt.type="button"; bt.addEventListener("click",function(){ inp.click(); });
+      inp.addEventListener("change",async function(){
+        var f=inp.files&&inp.files[0]; if(!f) return;
+        if(!usrApi||!usrApi.enviarFoto){ toast("O envio de fotos não está disponível."); return; }
+        bt.disabled=true; bt.textContent="Enviando…";
+        try{
+          var blob=await reduzirImagem(f), url=await usrApi.enviarFoto(blob,p.id);
+          await db.collection("produtos").doc(p.id).update({imagem:url}); toast("Foto salva.");
+        }catch(e){ toast("Não foi possível enviar a foto. Tente de novo."); bt.disabled=false; bt.textContent=p.imagem?"Trocar foto":"Foto"; }
+      });
+      row.appendChild(bt); row.appendChild(inp); L.appendChild(row);
+    });
+  });
+}
+$("btnFotos").addEventListener("click",function(){ if(!podeEscrever) return; renderFotos(); $("dlgFotos").showModal(); });
+$("fotosFechar").addEventListener("click",function(){ fecharDlg($("dlgFotos")); });
+/* alerta de pedido repetido */
+function chaveSol(r){ return r.userId||("n:"+String(r.solicitante||"").trim().toLowerCase()); }
+function quando(o){ return (o.status==="aprovada"&&o.dataDecisao)||o.data; }
+function diasEntre(a,b){ return Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000); }
+function repeticoesDe(r){
+  var out=[], k=chaveSol(r);
+  (r.itens||[]).forEach(function(it){
+    var p=prodPorId(it.produtoId); if(!p) return; var lim=ALERTA_DIAS[p.categoria]; if(!lim) return;
+    requisicoes.forEach(function(o){
+      if(o.id===r.id||chaveSol(o)!==k) return;
+      if(o.status!=="aprovada"&&o.status!=="pendente") return;
+      var ant=(o.data<r.data)||(o.data===r.data&&(o.criadoEm||"")<(r.criadoEm||"")); if(!ant) return;
+      if(!(o.itens||[]).some(function(x){ return x.produtoId===it.produtoId; })) return;
+      var dias=diasEntre(quando(o),r.data); if(dias<0||dias>lim) return;
+      out.push({p:p,dias:dias,lim:lim,o:o});
+    });
+  });
+  return out;
+}
+/* balancete por solicitante (editores) */
+function gruposSol(){
+  var de=$("sbDe").value, ate=$("sbAte").value, g={};
+  requisicoes.filter(function(r){ return (!de||r.data>=de)&&(!ate||r.data<=ate); }).forEach(function(r){
+    var k=chaveSol(r); var x=g[k]||(g[k]={k:k,nome:r.solicitante||"(sem nome)",setor:r.setor||"",reqs:[]}); x.reqs.push(r);
+  });
+  return g;
+}
+function resumoSol(x){
+  var a=0,rec=0,pen=0,itens=0,alertas=0;
+  x.reqs.forEach(function(r){ if(r.status==="aprovada"){ a++; itens+=(r.itens||[]).length; alertas+=repeticoesDe(r).length; } else if(r.status==="recusada") rec++; else if(r.status==="pendente"){ pen++; alertas+=repeticoesDe(r).length; } });
+  return {a:a,rec:rec,pen:pen,itens:itens,alertas:alertas};
+}
+function tabela(cols,linhas){
+  var w=el("div","table-wrap bal-sol"), t=document.createElement("table"), th=document.createElement("thead"), tr=document.createElement("tr");
+  cols.forEach(function(c){ tr.appendChild(el("th",null,c)); }); th.appendChild(tr); t.appendChild(th);
+  var tb=document.createElement("tbody");
+  linhas.forEach(function(l){ var r=document.createElement("tr"); l.forEach(function(c){ var td=document.createElement("td"); if(c&&c.nodeType) td.appendChild(c); else td.textContent=c==null?"":c; r.appendChild(td); }); tb.appendChild(r); });
+  t.appendChild(tb); w.appendChild(t); return w;
+}
+function renderSolicitantes(){
+  var C=$("solConteudo"); clear(C); var G=gruposSol(), ps=$("sbPessoa"), atual=ps.value;
+  clear(ps); var o0=el("option",null,"Todos os solicitantes"); o0.value=""; ps.appendChild(o0);
+  Object.keys(G).sort(function(a,b){ return G[a].nome.localeCompare(G[b].nome,"pt-BR"); }).forEach(function(k){ var o=el("option",null,G[k].nome); o.value=k; ps.appendChild(o); });
+  ps.value=G[atual]?atual:""; var sel=ps.value;
+  if(!Object.keys(G).length){ C.appendChild(el("div","empty","Nenhum pedido no período.")); return; }
+  if(!sel){
+    var linhas=Object.keys(G).sort(function(a,b){ return G[a].nome.localeCompare(G[b].nome,"pt-BR"); }).map(function(k){
+      var x=G[k], r=resumoSol(x), b=el("button","btn small","Ver balancete"); b.type="button"; b.addEventListener("click",function(){ ps.value=k; renderSolicitantes(); });
+      return [x.nome,x.setor,String(x.reqs.length),String(r.a),String(r.rec),String(r.pen),String(r.itens),r.alertas?("⚠ "+r.alertas):"—",b];
+    });
+    C.appendChild(tabela(["Solicitante","Setor","Pedidos","Aprovados","Recusados","Pendentes","Itens recebidos","Alertas",""],linhas)); return;
+  }
+  var x=G[sel], rs=resumoSol(x), box=el("div","card");
+  box.appendChild(el("h2",null,"Balancete de "+x.nome+(x.setor?" · "+x.setor:"")));
+  box.appendChild(el("p","sub","Pedidos: "+x.reqs.length+" · aprovados: "+rs.a+" · recusados: "+rs.rec+" · pendentes: "+rs.pen+" · itens recebidos: "+rs.itens+(rs.alertas?" · ⚠ alertas de repetição: "+rs.alertas:"")));
+  C.appendChild(box);
+  var rec=[], tot={}, info=[];
+  x.reqs.slice().sort(function(a,b){ return quando(a)<quando(b)?-1:1; }).forEach(function(r){
+    if(r.status!=="aprovada") return;
+    var rep=repeticoesDe(r);
+    (r.itens||[]).forEach(function(it){
+      var p=prodPorId(it.produtoId), flag=rep.some(function(y){ return y.p.id===it.produtoId; });
+      rec.push([fmtData(quando(r)),p?p.nome:"(produto removido)",p?nomeCat(p.categoria):"",fmtN(it.qtd)+" "+(p?p.unidade:""),r.motivo||r.obs||"",r.decididoPor||"",flag?"⚠ repetido":""]);
+      var t=tot[it.produtoId]||(tot[it.produtoId]={p:p,n:0,q:0}); t.n++; t.q+=it.qtd;
+      if(p&&p.categoria==="informatica") info.push([fmtData(quando(r)),p.nome,r.decididoPor||""]);
+    });
+  });
+  C.appendChild(el("h3","cat-h","Materiais recebidos (aprovados)"));
+  C.appendChild(rec.length?tabela(["Data","Material","Categoria","Qtd","Motivo","Aprovado por","Alerta"],rec):el("div","empty","Nenhum material aprovado no período."));
+  var tl=Object.keys(tot).map(function(k){ var t=tot[k]; return [t.p?t.p.nome:"(produto removido)",String(t.n)+"x",fmtN(t.q)+" "+(t.p?t.p.unidade:"")]; });
+  if(tl.length){ C.appendChild(el("h3","cat-h","Totais por material")); C.appendChild(tabela(["Material","Vezes","Quantidade total"],tl)); }
+  if(info.length){ C.appendChild(el("h3","cat-h","Informática sob responsabilidade (zelo)")); C.appendChild(tabela(["Recebido em","Material","Aprovado por"],info)); }
+  var out=x.reqs.filter(function(r){ return r.status==="recusada"||r.status==="pendente"; }).map(function(r){
+    return [fmtData(r.data),(r.itens||[]).map(function(it){ var p=prodPorId(it.produtoId); return p?p.nome:"?"; }).join(", "),STATUS_REQ[r.status].t,r.motivo||r.obs||"",r.status==="recusada"?((r.decididoPor||"")+": "+(r.motivoRecusa||"")):""];
+  });
+  if(out.length){ C.appendChild(el("h3","cat-h","Recusados e pendentes")); C.appendChild(tabela(["Data","Material","Situação","Motivo do pedido","Resposta"],out)); }
+}
+function csvSolicitantes(){
+  var G=gruposSol(), sel=$("sbPessoa").value, l=[["Solicitante","Setor","Data do pedido","Situação","Material","Categoria","Quantidade","Motivo do pedido","Decidido por","Data da decisão","Motivo da recusa","Alerta de repetição"]];
+  Object.keys(G).filter(function(k){ return !sel||k===sel; }).forEach(function(k){
+    G[k].reqs.slice().sort(function(a,b){ return a.data<b.data?-1:1; }).forEach(function(r){
+      var rep=repeticoesDe(r);
+      (r.itens||[]).forEach(function(it){ var p=prodPorId(it.produtoId);
+        l.push([r.solicitante,r.setor,fmtData(r.data),STATUS_REQ[r.status].t,p?p.nome:"",p?nomeCat(p.categoria):"",it.qtd,r.motivo||r.obs||"",r.decididoPor||"",r.dataDecisao?fmtData(r.dataDecisao):"",r.motivoRecusa||"",rep.some(function(y){ return y.p.id===it.produtoId; })?"sim":""]); });
+    });
+  });
+  baixar("balancete_solicitantes_"+hojeISO()+".csv",csvTxt(l));
+}
+["sbPessoa","sbDe","sbAte"].forEach(function(i){ $(i).addEventListener("input",renderSolicitantes); });
+$("btnCsvSol").addEventListener("click",csvSolicitantes);
+$("btnImpSol").addEventListener("click",function(){ window.print(); });
 
 /* ---------- balanço do mês ---------- */
 var NOMES_MES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -2376,7 +2624,7 @@ document.querySelectorAll("dialog").forEach(function(d){ d.addEventListener("cli
 /* ---------- partida ---------- */
 montarFiltroCat($("fCat"),true);
 ["nEmp","gEmp"].forEach(function(id){ var s=$(id); EMPRESAS.forEach(function(e){ var o=el("option",null,e.nome); o.value=e.id; s.appendChild(o); }); });
-var VIEWS=["painel","estoque","historico","requisicoes","reembolsos","balanco","relatorios","ajuda"];
+var VIEWS=["painel","estoque","historico","requisicoes","solicitantes","reembolsos","balanco","relatorios","ajuda"];
 var h=(location.hash||"").replace("#","");
 if(VIEWS.indexOf(h)>-1) view=h;
 irPara(view);

@@ -278,7 +278,7 @@ async function telaSugestoes(){
 
 function criarBarra(){
   if(barra) return;
-  barra=h("div","max-width:1120px;margin:0 auto 28px;padding:12px 16px;color:#5d6e7b;font:13px/1.4 system-ui,sans-serif;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;border-top:1px solid #dde3e8");
+  barra=h("div","max-width:1120px;margin:0 auto 28px;padding:12px 16px;color:#5d6e7b;font:13px/1.4 system-ui,sans-serif;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;border-top:1px solid #dde3e8"); barra.className="no-print";
   barraTxt=h("span"); barra.appendChild(barraTxt);
   function lk(t,fn){ var b=h("button","font:inherit;background:none;border:0;color:#0d6b73;text-decoration:underline;cursor:pointer;padding:6px 2px",t); b.type="button"; b.onclick=fn; barra.appendChild(b); }
   lk("Sugerir melhoria",telaSugestao);
@@ -333,7 +333,7 @@ sb.auth.onAuthStateChange(function(ev){ if(ev==="PASSWORD_RECOVERY") recuperando
 
 window.claude={use:async function(n){
   if(n==="db"){ await pronto; return dbApi; }
-  if(n==="user") return {can:async function(){ return papel==="editor"; }, papel:papel, id:usuario&&usuario.id, email:usuario&&usuario.email, nome:(usuario&&usuario.user_metadata&&usuario.user_metadata.nome)||""};
+  if(n==="user") return {can:async function(){ return papel==="editor"; }, papel:papel, enviarFoto:async function(blob,produtoId){ var nome="p/"+String(produtoId).replace(/[^a-zA-Z0-9_-]/g,"")+"-"+Date.now()+".jpg"; var r=await sb.storage.from("produtos").upload(nome,blob,{contentType:"image/jpeg",upsert:true}); if(r.error) throw r.error; return sb.storage.from("produtos").getPublicUrl(nome).data.publicUrl; }, id:usuario&&usuario.id, email:usuario&&usuario.email, nome:(usuario&&usuario.user_metadata&&usuario.user_metadata.nome)||""};
   if(n==="downloads") return {save:async function(o){ baixarBlob(o.filename,o.data); }};
   return null;
 }};
