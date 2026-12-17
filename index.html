@@ -956,12 +956,13 @@ function telaCadastro(){
     ev.preventDefault(); msg.style.color="#c0392b"; msg.textContent="";
     if(s1.value.length<8){ msg.textContent="A senha precisa ter pelo menos 8 caracteres."; return; }
     if(s1.value!==s2.value){ msg.textContent="As duas senhas não são iguais."; return; }
+    if(!/^[^@\s]+@filadelfiacontabil\.com\.br$/i.test(em.value.trim())){ msg.textContent="Use seu e-mail da empresa (terminado em @filadelfiacontabil.com.br)."; return; }
     bt.disabled=true;
     try{
       var r=await sb.auth.signUp({email:em.value.trim(),password:s1.value,options:{data:{nome:nm.value.trim()}}});
       if(r.error){
         var m=r.error.message||"";
-        msg.textContent=/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/rate limit|too many|seconds/i.test(m)?"O sistema de e-mail do cadastro está no limite agora. Avise o responsável do setor; não é problema da sua internet.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
+        msg.textContent=/Database error|dominio_nao_permitido/i.test(m)?"Só é possível criar conta com e-mail @filadelfiacontabil.com.br.":/registered|already/i.test(m)?"Este e-mail já tem cadastro. Volte e use Entrar.":/signups?.*(not allowed|disabled)/i.test(m)?"O cadastro de novos logins está desligado. Peça ao responsável.":/rate limit|too many|seconds/i.test(m)?"O sistema de e-mail do cadastro está no limite agora. Avise o responsável do setor; não é problema da sua internet.":/password/i.test(m)?"Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.":"Não foi possível criar o login. Confira a internet e tente de novo.";
         bt.disabled=false; return;
       }
       if(!r.data||!r.data.session){

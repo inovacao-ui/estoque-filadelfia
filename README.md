@@ -13,6 +13,7 @@ O setor guarda **dois códigos de acesso**: um de **editor** e um de **leitor**.
 
 0. **A primeira pessoa a criar login no sistema vira editor automaticamente, sem código.** Depois que existe um editor, essa regra se encerra e todos os outros precisam do código.
 1. A pessoa abre o site, clica em **Primeiro acesso? Criar meu login**, informa e-mail, senha (mínimo 8 caracteres) e o código.
+   - Só é aceito e-mail terminado em **@filadelfiacontabil.com.br** (bloqueado no banco por um gatilho em `auth.users` e também na tela).
 2. O código define o papel. Errar o código 5 vezes bloqueia aquela pessoa.
 3. Quem já criou o login mas ainda não tem acesso vê uma tela para digitar o código depois.
 
